@@ -6,6 +6,7 @@ const SAVE_PATH := "user://avatar.json"
 const NAME_MAX := 14
 
 const OPTIONS := {
+	"beden": ["kiz", "erkek"],
 	"skin": ["#ffe0c4", "#f2c9a5", "#d9a27a", "#a86f4c", "#6f4430"],
 	"hair_style": ["kisa", "uzun", "atkuyrugu", "topuz"],
 	"hair": ["#2a1d18", "#5a3825", "#a0612f", "#e8c06a", "#d8483c", "#7b5cd6", "#3fa7d6", "#ff8fc7"],
@@ -19,6 +20,8 @@ const OPTIONS := {
 const COLOR_KEYS := ["skin", "hair", "eyes", "body", "pants"]
 
 const LABELS := {
+	"kiz": "Kız",
+	"erkek": "Erkek",
 	"kisa": "Kısa",
 	"uzun": "Uzun",
 	"atkuyrugu": "At kuyruğu",
@@ -33,6 +36,7 @@ const LABELS := {
 static func defaults() -> Dictionary:
 	return {
 		"name": "Beren",
+		"beden": "kiz",
 		"skin": "#f2c9a5",
 		"hair_style": "uzun",
 		"hair": "#5a3825",

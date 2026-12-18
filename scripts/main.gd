@@ -39,7 +39,7 @@ func _ready() -> void:
 
 	var friends: Array = [
 		{"name": "Ela", "skin": "#ffe0c4", "hair": "#e8c06a", "hair_style": "atkuyrugu", "body": "#b48cff", "accessory": "fiyonk"},
-		{"name": "Deniz", "skin": "#a86f4c", "hair": "#2a1d18", "hair_style": "kisa", "body": "#6ad08a", "pants": "#2a2a35", "accessory": "sapka"},
+		{"name": "Deniz", "beden": "erkek", "skin": "#a86f4c", "hair": "#2a1d18", "hair_style": "kisa", "body": "#6ad08a", "pants": "#2a2a35", "accessory": "sapka"},
 		{"name": "Mira", "skin": "#d9a27a", "hair": "#d8483c", "hair_style": "topuz", "body": "#ffc23d", "eyes": "#3f8f5a", "accessory": "gozluk"},
 	]
 	for i in friends.size():

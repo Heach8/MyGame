@@ -12,3 +12,6 @@ build/
 # Sistem
 .DS_Store
 Thumbs.db
+
+# Karakter üretimi için indirilen MakeHuman verisi
+.cache/

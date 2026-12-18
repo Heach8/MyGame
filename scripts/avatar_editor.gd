@@ -13,6 +13,7 @@ const SUN := Color("ffc23d")
 const SOFT := Color("f1e8d6")
 const COLOR_KEYS := AvatarData.COLOR_KEYS
 const SECTIONS := [
+	["beden", "Karakter"],
 	["skin", "Ten rengi"],
 	["hair_style", "Saç modeli"],
 	["hair", "Saç rengi"],

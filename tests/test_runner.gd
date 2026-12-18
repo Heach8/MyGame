@@ -1,10 +1,10 @@
 extends SceneTree
-## Hızlı testler: avatar verisi ve serbest renk seçimi.
+## Hızlı testler: avatar verisi, serbest renk seçimi ve gerçekçi karakter modeli.
 ## Çalıştırma: godot --headless --path . --script res://tests/test_runner.gd
 
 const AvatarData = preload("res://scripts/avatar_data.gd")
 
-const EXPECTED_CHECKS := 13
+const EXPECTED_CHECKS := 19
 
 var failures := 0
 var checks := 0
@@ -19,6 +19,7 @@ func _process(_delta: float) -> bool:
 	_test_names()
 	_test_sanitize()
 	_test_colors()
+	_test_character()
 	# Bir test betik hatasıyla yarıda kalırsa kontrol sayısı eksik kalır; bunu da hata sayarız.
 	if checks != EXPECTED_CHECKS:
 		failures += 1
@@ -60,3 +61,24 @@ func _test_colors() -> void:
 	_check(s["body"] == AvatarData.defaults()["body"], "renk: renk olmayan yazı varsayılana döner")
 	var t := AvatarData.sanitize({"accessory": "#ffffff", "hair_style": "#000000"})
 	_check(t["accessory"] == "yok" and t["hair_style"] == AvatarData.defaults()["hair_style"], "renk: renk olmayan alanlara renk yazılamaz")
+
+
+func _test_character() -> void:
+	var s := AvatarData.sanitize({"beden": "erkek"})
+	_check(s["beden"] == "erkek" and AvatarData.sanitize({"beden": "uzayli"})["beden"] == "kiz", "karakter: kız/erkek seçimi, bilinmeyen değer kız olur")
+	var a = load("res://scripts/avatar.gd").new()
+	root.add_child(a)
+	a.setup({"beden": "erkek", "hair_style": "topuz"})
+	_check(a.skeleton != null and a.skeleton.get_bone_count() >= 60, "karakter: iskelet yüklendi")
+	var needed := ["ten", "gozler", "tisort", "pantolon", "ayakkabi", "kirpik", "sac_kisa", "sac_uzun", "sac_atkuyrugu", "sac_topuz"]
+	var missing := needed.filter(func(n): return not a._meshes.has(n))
+	_check(missing.is_empty(), "karakter: bütün parçalar var %s" % [missing])
+	_check(a._meshes["sac_topuz"].visible and not a._meshes["sac_uzun"].visible, "karakter: yalnız seçilen saç görünür")
+	var ten: MeshInstance3D = a._meshes["ten"]
+	_check(ten.get_blend_shape_value(1) == 1.0 and ten.get_blend_shape_value(0) == 0.0, "karakter: erkek görünümü uygulandı")
+	var hip_y: float = a.skeleton.get_bone_global_pose(a.skeleton.find_bone("upperleg01_L")).origin.y
+	a.animate(4.0, 0.25, false)
+	a.animate(4.0, 0.25, false)
+	var moved: bool = not a.skeleton.get_bone_pose_rotation(a.skeleton.find_bone("upperleg01_L")).is_equal_approx(Quaternion.IDENTITY)
+	_check(moved and hip_y > 0.8 and hip_y < 1.4, "karakter: yürürken bacak hareket eder")
+	a.queue_free()
