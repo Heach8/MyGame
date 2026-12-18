@@ -11,7 +11,7 @@ Ekran görüntüleri her derlemede otomatik alınır: GitHub'da `ekran/main` dal
 
 **Aşama 2: avatar**
 
-- Yarı gerçekçi karakterler: insan oranları, dizden ve dirsekten bükülen kollar ve bacaklar, eller, burun, kaş, göz bebeği ve dudaklı yüz; doğal yürüyüş, göz kırpma, nefes alma ve etrafa bakınma (`scripts/avatar.gd`, hepsi kodla üretilir)
+- Gerçekçi karakterler (v0.5.0): MakeHuman'ın CC0 insan modelinden üretilmiş, iskeletli 11-12 yaş çocuk modeli; kız/erkek seçimi, gerçek göz modeli, kirpik, kaş ve dudak, dört saç modeli, tişört, pantolon ve ayakkabı katmanları; doğal yürüyüş, göz kırpma, nefes alma, etrafa bakınma (`scripts/avatar.gd`, model `assets/karakter/`, üretici `tools/karakter/build_character.py`)
 - Oyun ilk açıldığında avatar ekranı gelir; sonra sol üstteki **Avatarım** düğmesiyle tekrar açılır
 - Renklerde hazır seçeneklerin yanındaki **+** düğmesi renk çemberini açar; ten, saç, göz, tişört ve pantolon için her renk seçilebilir
 - Seçenekler: ad, ten rengi, saç modeli (kısa, uzun, at kuyruğu, topuz), saç rengi, göz rengi, tişört, pantolon, aksesuar (gözlük, şapka, fiyonk)
