@@ -16,6 +16,11 @@ const CoinsScript = preload("res://scripts/coins.gd")
 const ShopPanelScript = preload("res://scripts/shop_panel.gd")
 const HousePanelScript = preload("res://scripts/house_panel.gd")
 const BuildModeScript = preload("res://scripts/build_mode.gd")
+const Rewards = preload("res://scripts/rewards.gd")
+const RewardsPanelScript = preload("res://scripts/rewards_panel.gd")
+const BalloonGameScript = preload("res://scripts/balloon_game.gd")
+
+const BALLOON_STAND := Vector3(0, 0, -15)
 
 const ISLAND_RADIUS := 36.0
 const START_MAP := "res://data/maps/baslangic.json"
@@ -37,6 +42,10 @@ var coin_label: Label
 var action_box: HBoxContainer
 var _action_key := ""
 var _build_active := false
+var rewards_panel  # rewards_panel.gd
+var balloon  # balloon_game.gd
+var tasks_button: Button
+var _toast_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -79,6 +88,10 @@ func _ready() -> void:
 	coins = CoinsScript.new()
 	coins.player = player
 	coins.island_radius = ISLAND_RADIUS - 4.0
+	balloon = BalloonGameScript.new()
+	balloon.position = BALLOON_STAND
+	add_child(balloon)
+
 	coins.blocked = _coin_blocked(map_root)
 	coins.collected.connect(_on_coin)
 	add_child(coins)
@@ -106,7 +119,9 @@ func _ready() -> void:
 	shop_panel.data = save_data
 	ui.add_child(shop_panel)
 	shop_panel.hide()
-	shop_panel.bought.connect(func(_id): _update_coins())
+	shop_panel.bought.connect(func(_id):
+		_event("satin_al")
+		_update_coins())
 	shop_panel.closed.connect(_on_panel_closed)
 
 	build = BuildModeScript.new()
@@ -116,6 +131,7 @@ func _ready() -> void:
 	ui.add_child(build)
 	build.hide()
 	build.done.connect(_on_build_done)
+	build.placed.connect(func(): _event("yerlestir"))
 	build.paint_requested.connect(_open_house_panel)
 
 	house_panel = HousePanelScript.new()
@@ -126,6 +142,27 @@ func _ready() -> void:
 	house_panel.hide()
 	house_panel.finished.connect(_on_house_panel_done)
 
+	balloon.build_ui(ui)
+	balloon.finished.connect(_on_balloon_finished)
+	balloon.exited.connect(func(): _set_play(true))
+
+	rewards_panel = RewardsPanelScript.new()
+	rewards_panel.name = "OdulEkrani"
+	rewards_panel.data = save_data
+	ui.add_child(rewards_panel)
+	rewards_panel.hide()
+	rewards_panel.closed.connect(_on_rewards_closed)
+
+	_toast_box = VBoxContainer.new()
+	_toast_box.name = "Bildirimler"
+	_toast_box.add_theme_constant_override("separation", 8)
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_toast_box)
+
+	player.jumped.connect(func(): _event("zipla"))
+	Rewards.ensure_tasks(save_data, Rewards.today())
+	_update_tasks_button()
+
 	editor = AvatarEditorScript.new()
 	editor.name = "AvatarEkrani"
 	ui.add_child(editor)
@@ -134,12 +171,15 @@ func _ready() -> void:
 	editor.finished.connect(_on_avatar_done)
 	if first_time:
 		_open_avatar_editor.call_deferred()
+	else:
+		_show_daily_gift.call_deferred()
 
 
 func _open_avatar_editor() -> void:
 	editor.open(player.look)
 	touch.hide()
 	avatar_button.hide()
+	tasks_button.hide()
 	action_box.hide()
 	player.input_enabled = false
 	player.face_yaw(rig.yaw)
@@ -159,6 +199,7 @@ func _on_avatar_done(look: Dictionary) -> void:
 	house.owner_name = str(look.get("name", ""))
 	house.rebuild()
 	_set_play(true)
+	_show_daily_gift()
 
 
 func _setup_input() -> void:
@@ -283,6 +324,10 @@ func _make_hud() -> Control:
 	avatar_button.pressed.connect(_open_avatar_editor)
 	row.add_child(avatar_button)
 
+	tasks_button = UiKit.button("Görevler", Color("b48cff"), 22, 0)
+	tasks_button.pressed.connect(_open_tasks)
+	row.add_child(tasks_button)
+
 	# Hangi sürümün kurulu olduğunu görmek için küçük sürüm yazısı.
 	var version := Label.new()
 	version.text = "v" + str(ProjectSettings.get_setting("application/config/version", ""))
@@ -327,11 +372,14 @@ func _coin_blocked(map_root: Node3D) -> Array:
 		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
 	var plot: Vector3 = GameSave.AREAS["dis"]["origin"]
 	out.append([Vector2(plot.x, plot.z), 8.0])
+	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z), 3.0])
+	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z - 5.5), 4.5])
 	return out
 
 
 func _on_coin(amount: int) -> void:
 	GameSave.add_coins(save_data, amount)
+	_event("altin", amount)
 	GameSave.save(save_data)
 	_update_coins()
 	var chip := coin_label.get_parent()
@@ -349,6 +397,7 @@ func _update_coins() -> void:
 func _set_play(on: bool) -> void:
 	touch.visible = on
 	avatar_button.visible = on
+	tasks_button.visible = on
 	action_box.visible = on
 	player.input_enabled = on
 	if not on:
@@ -361,6 +410,8 @@ func _process(_delta: float) -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	action_box.position = Vector2((vp.x - action_box.size.x) / 2.0, vp.y - action_box.size.y - 36.0)
+	_toast_box.size = Vector2.ZERO
+	_toast_box.position = Vector2((vp.x - _toast_box.size.x) / 2.0, 90.0)
 	if not player.input_enabled:
 		return
 	var actions := _context_actions()
@@ -383,6 +434,8 @@ func _context_actions() -> Array:
 	if inside:
 		return [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
 	var p: Vector3 = player.global_position
+	if Vector2(p.x, p.z).distance_to(_flat(balloon.front())) < 2.6:
+		return [["Balon oyunu", _open_balloon, UiKit.SUN]]
 	for id in Catalog.SHOPS:
 		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
 			return [["Mağazaya gir", _open_shop.bind(id), UiKit.SUN]]
@@ -401,6 +454,7 @@ func _flat(v: Vector3) -> Vector2:
 
 
 func _open_shop(id: String) -> void:
+	_event("magaza")
 	_set_play(false)
 	shop_panel.open(id)
 
@@ -419,6 +473,7 @@ func _open_house_panel() -> void:
 
 
 func _on_house_panel_done() -> void:
+	_event("ev_kur" if house_panel.just_built else "boya")
 	if _build_active:
 		build.open(build.area)
 	else:
@@ -438,6 +493,7 @@ func _on_build_done() -> void:
 
 func _enter_house() -> void:
 	inside = true
+	_event("eve_gir")
 	var o: Vector3 = GameSave.AREAS["ic"]["origin"]
 	player.limit_rect = Rect2(o.x - 4.6, o.z - 3.6, 9.2, 7.2)
 	player.teleport(house.door_inside(), PI)
@@ -451,3 +507,68 @@ func _exit_house() -> void:
 	player.teleport(house.door_outside() + Vector3(0, 0.2, -0.8), PI)
 	rig.snap(PI, 10.0, 0.42)
 	_action_key = ""
+
+
+# ---------- günlük hediye, görevler, balon oyunu ----------
+
+func _show_daily_gift() -> void:
+	rewards_panel.day = Rewards.today()
+	if Rewards.daily_pending(save_data, rewards_panel.day).is_empty():
+		return
+	_set_play(false)
+	rewards_panel.open_gift()
+
+
+func _open_tasks() -> void:
+	_set_play(false)
+	rewards_panel.day = Rewards.today()
+	rewards_panel.open_tasks()
+
+
+func _on_rewards_closed() -> void:
+	if rewards_panel.claimed_amount > 0:
+		GameSave.save(save_data)
+		_update_coins()
+		toast("Günlük hediye: +%d altın!" % rewards_panel.claimed_amount)
+	_set_play(true)
+
+
+## Görevleri ilerletir; biten görev olursa altını verir ve haber verir.
+func _event(kind: String, amount: int = 1) -> void:
+	var done := Rewards.task_event(save_data, kind, amount, Rewards.today())
+	for d in done:
+		toast("Görev tamam: %s  +%d altın" % [d[0], d[1]])
+	if not done.is_empty():
+		_update_coins()
+	GameSave.save(save_data)
+	_update_tasks_button()
+
+
+func _update_tasks_button() -> void:
+	if tasks_button != null:
+		tasks_button.text = "Görevler %d/%d" % [Rewards.tasks_done_count(save_data), save_data["tasks"]["list"].size()]
+
+
+func _open_balloon() -> void:
+	_set_play(false)
+	balloon.start()
+
+
+func _on_balloon_finished(popped: int, earned: int) -> void:
+	GameSave.add_coins(save_data, earned)
+	_event("balon_oyna")
+	if popped > 0:
+		_event("balon", popped)
+	_update_coins()
+
+
+## Ekranın üst ortasında birkaç saniye görünen bildirim.
+func toast(text: String) -> void:
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", UiKit.chip_style(UiKit.SUN, 18))
+	chip.add_child(UiKit.label(text, 24))
+	_toast_box.add_child(chip)
+	var tw := create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(chip, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(chip.queue_free)

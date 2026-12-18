@@ -4,6 +4,8 @@ extends CharacterBody3D
 
 const AvatarScript = preload("res://scripts/avatar.gd")
 
+signal jumped
+
 const WALK_SPEED := 5.2
 const RUN_SPEED := 8.5
 const JUMP_SPEED := 7.2
@@ -67,6 +69,7 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if input_enabled and (jump_requested or Input.is_action_just_pressed("zipla")):
 			velocity.y = JUMP_SPEED
+			jumped.emit()
 	else:
 		velocity.y -= GRAVITY * delta
 	jump_requested = false

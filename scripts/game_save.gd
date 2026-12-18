@@ -5,6 +5,7 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/catalog.gd")
 const AvatarData = preload("res://scripts/avatar_data.gd")
+const Rewards = preload("res://scripts/rewards.gd")
 
 const SAVE_PATH := "user://oyun.json"
 const START_COINS := 150
@@ -27,7 +28,7 @@ const FLOOR_COLORS := ["#c98b52", "#a0612f", "#e8c79a", "#8fa1b3", "#f1e8d6", "#
 
 
 static func defaults() -> Dictionary:
-	return {
+	var out := {
 		"coins": START_COINS,
 		"bag": {},  # eşya -> adet (satın alınmış, henüz yerleştirilmemiş)
 		"house": {
@@ -40,6 +41,8 @@ static func defaults() -> Dictionary:
 			"dis": [],
 		},
 	}
+	out.merge(Rewards.defaults())
+	return out
 
 
 static func load_data() -> Dictionary:
@@ -70,6 +73,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 				var n := clampi(int(bag[id]), 0, 99)
 				if n > 0:
 					out["bag"][str(id)] = n
+	Rewards.sanitize(raw, out)
 	var house = raw.get("house", {})
 	if typeof(house) == TYPE_DICTIONARY:
 		var h: Dictionary = out["house"]

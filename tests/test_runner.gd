@@ -5,8 +5,9 @@ extends SceneTree
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const Catalog = preload("res://scripts/catalog.gd")
+const Rewards = preload("res://scripts/rewards.gd")
 
-const EXPECTED_CHECKS := 43
+const EXPECTED_CHECKS := 60
 
 var failures := 0
 var checks := 0
@@ -25,6 +26,8 @@ func _process(_delta: float) -> bool:
 	_test_shop()
 	_test_house()
 	_test_save_sanitize()
+	_test_daily()
+	_test_tasks()
 	_test_game_flow()
 	# Bir test betik hatasıyla yarıda kalırsa kontrol sayısı eksik kalır; bunu da hata sayarız.
 	if checks != EXPECTED_CHECKS:
@@ -163,4 +166,55 @@ func _test_game_flow() -> void:
 	main.build._on_done()
 	main._exit_house()
 	_check(not main.inside and main.player.global_position.z < 21.0 and main.player.global_position.z > 17.0, "oyun: evden dışarı çıkıldı")
+	# balon oyunu: oyna, balon patlat, süre bitince altın kazan
+	var before := int(d["coins"])
+	main._open_balloon()
+	main.balloon._spawn()
+	var b: Dictionary = main.balloon._balloons[0]
+	b["node"].position.y = 2.5
+	b["gold"] = false
+	var cam: Camera3D = main.balloon._cam
+	var ok: bool = main.balloon.try_pop(cam.unproject_position(b["node"].global_position))
+	_check(ok and main.balloon.popped == 1 and main.balloon.score == 1, "oyun: dokunulan balon patlar, puan gelir")
+	_check(not main.balloon.try_pop(Vector2(5, 5)), "oyun: boşluğa dokununca bir şey patlamaz")
+	main.balloon._finish()
+	_check(int(d["coins"]) >= before + 1, "oyun: balon oyunu bitince puan kadar altın verilir")
+	main.balloon.stop()
+	_check(main.player.input_enabled, "oyun: balon oyunundan çıkınca oyun devam eder")
 	main.queue_free()
+
+
+func _test_daily() -> void:
+	var d := GameSave.defaults()
+	_check(Rewards.claim_daily(d, "2026-12-18") == 20 and d["coins"] == GameSave.START_COINS + 20, "hediye: ilk gün 20 altın")
+	_check(Rewards.claim_daily(d, "2026-12-18") == 0, "hediye: aynı gün ikinci kez alınamaz")
+	_check(Rewards.claim_daily(d, "2026-12-19") == 30 and d["daily"]["streak"] == 2, "hediye: ertesi gün büyür")
+	_check(Rewards.claim_daily(d, "2026-12-25") == 20, "hediye: gün atlanırsa baştan başlar")
+	d["daily"] = {"last": "2026-12-31", "streak": 9}
+	_check(Rewards.daily_pending(d, "2027-01-01")["altin"] == Rewards.DAILY[-1], "hediye: yıl dönümünde de seri sürer, en fazla 100")
+
+
+func _test_tasks() -> void:
+	var d := GameSave.defaults()
+	Rewards.ensure_tasks(d, "2026-12-18")
+	var first: Array = d["tasks"]["list"].map(func(t): return t["id"])
+	var events := {}
+	for id in first:
+		events[Rewards.TASKS[id]["olay"]] = true
+	_check(first.size() == 3 and events.size() == 3, "görev: günde farklı 3 görev")
+	_check(not first.any(func(id): return Rewards.TASKS[id].get("ev", false)), "görev: ev yokken ev görevi çıkmaz")
+	var e := GameSave.defaults()
+	Rewards.ensure_tasks(e, "2026-12-18")
+	_check(e["tasks"]["list"].map(func(t): return t["id"]) == first, "görev: aynı gün hep aynı görevler")
+	d["tasks"]["list"] = [{"id": "zipla_20", "ilerleme": 0, "bitti": false}]
+	var c0 := int(d["coins"])
+	Rewards.task_event(d, "zipla", 19, "2026-12-18")
+	_check(not d["tasks"]["list"][0]["bitti"] and d["coins"] == c0, "görev: hedefe varmadan ödül yok")
+	var done := Rewards.task_event(d, "zipla", 5, "2026-12-18")
+	_check(done.size() == 1 and d["coins"] == c0 + 15 and d["tasks"]["list"][0]["ilerleme"] == 20, "görev: bitince ödül bir kez verilir")
+	Rewards.task_event(d, "zipla", 5, "2026-12-18")
+	_check(d["coins"] == c0 + 15, "görev: biten görev tekrar ödül vermez")
+	Rewards.ensure_tasks(d, "2026-12-19")
+	_check(d["tasks"]["date"] == "2026-12-19" and Rewards.tasks_done_count(d) == 0, "görev: ertesi gün yeni görevler")
+	var s := GameSave.sanitize({"daily": {"last": "dun", "streak": 5}, "tasks": {"date": "2026-12-18", "list": [{"id": "hile", "ilerleme": 9}, {"id": "zipla_20", "ilerleme": 999}]}})
+	_check(s["daily"]["last"] == "" and s["tasks"]["list"].size() == 1 and s["tasks"]["list"][0]["ilerleme"] == 20, "görev: bozuk kayıt temizlenir")

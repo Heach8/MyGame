@@ -30,6 +30,13 @@ func _process(_delta: float) -> bool:
 		_save("1_avatar_ekrani.png")
 	elif _frame == 125:
 		_main.editor._on_done()
+		if not _main.rewards_panel.visible:
+			_main.save_data["daily"] = {"last": "", "streak": 0}
+			_main._show_daily_gift()
+	elif _frame == 170:
+		_save("2_hediye.png")
+		_main.rewards_panel.claimed_amount = load("res://scripts/rewards.gd").claim_daily(_main.save_data, _main.rewards_panel.day)
+		_main.rewards_panel._close()
 	elif _frame == 240:
 		_save("2_oyun.png")
 	elif _frame == 245:
@@ -73,6 +80,30 @@ func _process(_delta: float) -> bool:
 		_main.build.tap_local(Vector2(-3.5, -2.5))
 	elif _frame == 560:
 		_save("8_duzenle.png")
+		_main.build._on_done()
+		_main._exit_house()
+		_main._open_tasks()
+	elif _frame == 590:
+		_save("9_gorevler.png")
+		_main.rewards_panel._close()
+		_main._open_balloon()
+	elif _frame == 640:
+		for i in 6:
+			_main.balloon._spawn()
+		for i in _main.balloon._balloons.size():
+			var b: Dictionary = _main.balloon._balloons[i]
+			b["node"].position.y = 1.2 + i * 0.6
+		_main.balloon._balloons[0]["gold"] = true
+	elif _frame == 650:
+		var b: Dictionary = _main.balloon._balloons[1]
+		_main.balloon.try_pop(_main.balloon._cam.unproject_position(b["node"].global_position))
+	elif _frame == 656:
+		_save("10_balon.png")
+		_main.balloon.score = 23
+		_main.balloon.popped = 19
+		_main.balloon._finish()
+	elif _frame == 670:
+		_save("11_balon_son.png")
 		quit(0)
 	return false
 
