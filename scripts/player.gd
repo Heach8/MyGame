@@ -15,6 +15,9 @@ var camera_rig  # camera_rig.gd; yaw değerini okuruz
 var joystick_vector := Vector2.ZERO  # dokunmatik joystick, -1..1 (y aşağı = geri)
 var jump_requested := false
 var input_enabled := true  # avatar ekranı açıkken kapalı
+## Evin içindeyken oyuncu bu dikdörtgenin (dünya x/z) dışına çıkamaz; boşsa ada sınırı geçerlidir.
+var limit_rect := Rect2()
+var respawn_point := Vector3(0, 1, 2)
 
 var avatar
 var _facing := PI
@@ -70,13 +73,17 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	var flat := Vector2(position.x, position.z)
-	if flat.length() > ISLAND_LIMIT:
-		flat = flat.normalized() * ISLAND_LIMIT
-		position.x = flat.x
-		position.z = flat.y
+	if limit_rect.has_area():
+		position.x = clampf(position.x, limit_rect.position.x, limit_rect.end.x)
+		position.z = clampf(position.z, limit_rect.position.y, limit_rect.end.y)
+	else:
+		var flat := Vector2(position.x, position.z)
+		if flat.length() > ISLAND_LIMIT:
+			flat = flat.normalized() * ISLAND_LIMIT
+			position.x = flat.x
+			position.z = flat.y
 	if position.y < -5.0:
-		position = Vector3(0, 1, 2)
+		position = respawn_point
 		velocity = Vector3.ZERO
 
 	avatar.rotation.y = _facing
@@ -88,3 +95,11 @@ func face_yaw(yaw: float) -> void:
 	_facing = yaw
 	if avatar != null:
 		avatar.rotation.y = _facing
+
+
+## Oyuncuyu bir yere ışınlar (eve girip çıkarken).
+func teleport(to: Vector3, yaw: float) -> void:
+	global_position = to
+	velocity = Vector3.ZERO
+	respawn_point = to + Vector3(0, 0.5, 0)
+	face_yaw(yaw)

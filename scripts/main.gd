@@ -8,6 +8,14 @@ const CameraRigScript = preload("res://scripts/camera_rig.gd")
 const TouchControlsScript = preload("res://scripts/touch_controls.gd")
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const AvatarEditorScript = preload("res://scripts/avatar_editor.gd")
+const Catalog = preload("res://scripts/catalog.gd")
+const GameSave = preload("res://scripts/game_save.gd")
+const UiKit = preload("res://scripts/ui_kit.gd")
+const HouseScript = preload("res://scripts/house.gd")
+const CoinsScript = preload("res://scripts/coins.gd")
+const ShopPanelScript = preload("res://scripts/shop_panel.gd")
+const HousePanelScript = preload("res://scripts/house_panel.gd")
+const BuildModeScript = preload("res://scripts/build_mode.gd")
 
 const ISLAND_RADIUS := 36.0
 const START_MAP := "res://data/maps/baslangic.json"
@@ -17,6 +25,18 @@ var rig  # kamera (camera_rig.gd)
 var touch  # dokunmatik kontroller (touch_controls.gd)
 var editor  # avatar ekranı (avatar_editor.gd)
 var avatar_button: Button
+
+var save_data: Dictionary  # altın, çanta ve ev (game_save.gd)
+var house  # house.gd
+var coins  # coins.gd
+var shop_panel  # shop_panel.gd
+var house_panel  # house_panel.gd
+var build  # build_mode.gd
+var inside := false  # oyuncu evin içinde mi
+var coin_label: Label
+var action_box: HBoxContainer
+var _action_key := ""
+var _build_active := false
 
 
 func _ready() -> void:
@@ -28,6 +48,8 @@ func _ready() -> void:
 	map_root.name = "Harita"
 	add_child(map_root)
 	MapBuilder.load_map_file(map_root, START_MAP)
+	save_data = GameSave.load_data()
+	_build_shops(map_root)
 
 	player = PlayerScript.new()
 	player.name = "Oyuncu"
@@ -49,6 +71,18 @@ func _ready() -> void:
 		add_child(npc)
 		npc.global_position = Vector3(-6.0 + i * 6.0, 0.2, -1.0)
 
+	house = HouseScript.new()
+	house.data = save_data
+	house.owner_name = str(player.look.get("name", ""))
+	add_child(house)
+
+	coins = CoinsScript.new()
+	coins.player = player
+	coins.island_radius = ISLAND_RADIUS - 4.0
+	coins.blocked = _coin_blocked(map_root)
+	coins.collected.connect(_on_coin)
+	add_child(coins)
+
 	rig = CameraRigScript.new()
 	rig.name = "Kamera"
 	rig.target = player
@@ -62,6 +96,35 @@ func _ready() -> void:
 	touch = TouchControlsScript.new()
 	touch.player = player
 	ui.add_child(touch)
+	action_box = HBoxContainer.new()
+	action_box.name = "Eylemler"
+	action_box.add_theme_constant_override("separation", 14)
+	ui.add_child(action_box)
+
+	shop_panel = ShopPanelScript.new()
+	shop_panel.name = "MagazaEkrani"
+	shop_panel.data = save_data
+	ui.add_child(shop_panel)
+	shop_panel.hide()
+	shop_panel.bought.connect(func(_id): _update_coins())
+	shop_panel.closed.connect(_on_panel_closed)
+
+	build = BuildModeScript.new()
+	build.name = "DuzenlemeEkrani"
+	build.data = save_data
+	build.house = house
+	ui.add_child(build)
+	build.hide()
+	build.done.connect(_on_build_done)
+	build.paint_requested.connect(_open_house_panel)
+
+	house_panel = HousePanelScript.new()
+	house_panel.name = "EvEkrani"
+	house_panel.data = save_data
+	house_panel.house = house
+	ui.add_child(house_panel)
+	house_panel.hide()
+	house_panel.finished.connect(_on_house_panel_done)
 
 	editor = AvatarEditorScript.new()
 	editor.name = "AvatarEkrani"
@@ -77,6 +140,7 @@ func _open_avatar_editor() -> void:
 	editor.open(player.look)
 	touch.hide()
 	avatar_button.hide()
+	action_box.hide()
 	player.input_enabled = false
 	player.face_yaw(rig.yaw)
 	rig.set_focus(true)
@@ -91,10 +155,10 @@ func _on_avatar_done(look: Dictionary) -> void:
 	player.look = look
 	player.avatar.apply_look(look)
 	editor.hide()
-	touch.show()
-	avatar_button.show()
-	player.input_enabled = true
 	rig.set_focus(false)
+	house.owner_name = str(look.get("name", ""))
+	house.rebuild()
+	_set_play(true)
 
 
 func _setup_input() -> void:
@@ -201,6 +265,13 @@ func _make_hud() -> Control:
 	panel.add_child(label)
 	row.add_child(panel)
 
+	var coin_chip := PanelContainer.new()
+	coin_chip.add_theme_stylebox_override("panel", _chip_style(Color("fffaf0")))
+	var coin_row := UiKit.coin_row(int(save_data["coins"]), 26)
+	coin_label = coin_row.get_node("Sayi")
+	coin_chip.add_child(coin_row)
+	row.add_child(coin_chip)
+
 	avatar_button = Button.new()
 	avatar_button.text = "Avatarım"
 	avatar_button.focus_mode = Control.FOCUS_NONE
@@ -230,3 +301,153 @@ func _chip_style(bg: Color) -> StyleBoxFlat:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	return style
+
+
+# ---------- mağazalar, altınlar, ev ----------
+
+func _build_shops(map_root: Node3D) -> void:
+	for id in Catalog.SHOPS:
+		var s: Dictionary = Catalog.SHOPS[id]
+		var b := Catalog.make_shop_building(id)
+		var pos := Vector3(s["x"], 0, s["z"])
+		var dir := (-pos).normalized()
+		b.position = pos
+		b.rotation.y = atan2(dir.x, dir.z)
+		map_root.add_child(b)
+
+
+## Altınların çıkmayacağı yerler: binalar, ağaçlar, arsa.
+func _coin_blocked(map_root: Node3D) -> Array:
+	var out := []
+	for n in map_root.get_children():
+		var kind := str(n.name).get_slice("_", 0)
+		if MapBuilder.KINDS.has(kind) and float(MapBuilder.KINDS[kind]["r"]) > 0.0:
+			out.append([Vector2(n.position.x, n.position.z), float(MapBuilder.KINDS[kind]["r"]) + 0.8])
+	for id in Catalog.SHOPS:
+		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
+	var plot: Vector3 = GameSave.AREAS["dis"]["origin"]
+	out.append([Vector2(plot.x, plot.z), 8.0])
+	return out
+
+
+func _on_coin(amount: int) -> void:
+	GameSave.add_coins(save_data, amount)
+	GameSave.save(save_data)
+	_update_coins()
+	var chip := coin_label.get_parent()
+	var tw := create_tween()
+	chip.pivot_offset = chip.size / 2.0
+	tw.tween_property(chip, "scale", Vector2(1.2, 1.2), 0.08)
+	tw.tween_property(chip, "scale", Vector2.ONE, 0.15)
+
+
+func _update_coins() -> void:
+	coin_label.text = str(save_data["coins"])
+
+
+## Oyun kontrollerini açar/kapatır (bir ekran açıkken kapalı).
+func _set_play(on: bool) -> void:
+	touch.visible = on
+	avatar_button.visible = on
+	action_box.visible = on
+	player.input_enabled = on
+	if not on:
+		player.joystick_vector = Vector2.ZERO
+	_action_key = ""
+
+
+func _process(_delta: float) -> void:
+	if action_box == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	action_box.position = Vector2((vp.x - action_box.size.x) / 2.0, vp.y - action_box.size.y - 36.0)
+	if not player.input_enabled:
+		return
+	var actions := _context_actions()
+	var key := ",".join(actions.map(func(a): return a[0]))
+	if key == _action_key:
+		return
+	_action_key = key
+	for c in action_box.get_children():
+		c.queue_free()
+	action_box.size = Vector2.ZERO
+	for a in actions:
+		var b := UiKit.button(a[0], a[2], 26, 64)
+		b.custom_minimum_size.x = 210
+		b.pressed.connect(a[1])
+		action_box.add_child(b)
+
+
+## Oyuncunun durduğu yere göre ekranda çıkan düğmeler: [yazı, işlev, renk]
+func _context_actions() -> Array:
+	if inside:
+		return [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
+	var p: Vector3 = player.global_position
+	for id in Catalog.SHOPS:
+		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
+			return [["Mağazaya gir", _open_shop.bind(id), UiKit.SUN]]
+	if house.is_built():
+		if Vector2(p.x, p.z).distance_to(_flat(house.door_outside())) < 2.4:
+			return [["Evine gir", _enter_house, UiKit.SUN], ["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
+		if house.in_plot(p):
+			return [["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
+	elif house.in_plot(p):
+		return [["Ev kur", _open_house_panel, UiKit.GREEN]]
+	return []
+
+
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
+func _open_shop(id: String) -> void:
+	_set_play(false)
+	shop_panel.open(id)
+
+
+func _on_panel_closed() -> void:
+	_update_coins()
+	_set_play(true)
+
+
+func _open_house_panel() -> void:
+	if _build_active:
+		build.hide()
+	else:
+		_set_play(false)
+	house_panel.open()
+
+
+func _on_house_panel_done() -> void:
+	if _build_active:
+		build.open(build.area)
+	else:
+		_set_play(true)
+
+
+func _open_build(area: String) -> void:
+	_set_play(false)
+	_build_active = true
+	build.open(area)
+
+
+func _on_build_done() -> void:
+	_build_active = false
+	_set_play(true)
+
+
+func _enter_house() -> void:
+	inside = true
+	var o: Vector3 = GameSave.AREAS["ic"]["origin"]
+	player.limit_rect = Rect2(o.x - 4.6, o.z - 3.6, 9.2, 7.2)
+	player.teleport(house.door_inside(), PI)
+	rig.snap(0.0, 9.0, 0.8)
+	_action_key = ""
+
+
+func _exit_house() -> void:
+	inside = false
+	player.limit_rect = Rect2()
+	player.teleport(house.door_outside() + Vector3(0, 0.2, -0.8), PI)
+	rig.snap(PI, 10.0, 0.42)
+	_action_key = ""

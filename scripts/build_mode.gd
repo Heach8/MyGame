@@ -1,0 +1,242 @@
+extends Control
+## Düzenleme ekranı: çantadaki eşyayı seç, yere dokun, eşya oraya konur.
+## Konmuş bir eşyaya dokununca seçilir (sarı halka): boş bir yere dokunursan oraya taşınır,
+## "Döndür" çevirir, "Çantaya koy" kaldırır.
+
+signal done
+signal paint_requested
+
+const Catalog = preload("res://scripts/catalog.gd")
+const GameSave = preload("res://scripts/game_save.gd")
+const UiKit = preload("res://scripts/ui_kit.gd")
+
+const TAP_MOVE := 16.0  # bundan az kayarsa dokunuş sayılır (çok kayarsa kamera döner)
+
+var data: Dictionary
+var house  # house.gd
+var area := "ic"
+
+var _bar: PanelContainer
+var _items_row: HBoxContainer
+var _side: VBoxContainer
+var _hint: Label
+var _rotate: Button
+var _remove: Button
+var _paint: Button
+var _bag_sel := ""
+var _selected := -1
+var _new_rot := 0.0
+var _press_pos := Vector2.ZERO
+var _press_index := -1
+
+
+func _ready() -> void:
+	_fit_screen()
+	get_viewport().size_changed.connect(_fit_screen)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var hint_panel := PanelContainer.new()
+	hint_panel.add_theme_stylebox_override("panel", UiKit.chip_style(UiKit.PAPER, 18))
+	var hint_row := CenterContainer.new()
+	hint_row.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hint_row.offset_top = 84
+	hint_row.offset_right = -230
+	hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hint_row)
+	hint_row.add_child(hint_panel)
+	_hint = UiKit.label("", 22)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_panel.add_child(_hint)
+
+	_side = VBoxContainer.new()
+	_side.add_theme_constant_override("separation", 10)
+	_side.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_side.offset_left = -206
+	_side.offset_right = -16
+	_side.offset_top = 16
+	add_child(_side)
+	var finish := UiKit.button("Bitti", UiKit.GREEN, 26, 60)
+	finish.pressed.connect(_on_done)
+	_side.add_child(finish)
+	_rotate = UiKit.button("Döndür", UiKit.SUN, 22)
+	_rotate.pressed.connect(_on_rotate)
+	_side.add_child(_rotate)
+	_remove = UiKit.button("Çantaya koy", UiKit.SOFT, 22)
+	_remove.pressed.connect(_on_remove)
+	_side.add_child(_remove)
+	_paint = UiKit.button("Evi boya", Color("b48cff"), 22)
+	_paint.pressed.connect(func(): paint_requested.emit())
+	_side.add_child(_paint)
+
+	_bar = PanelContainer.new()
+	_bar.add_theme_stylebox_override("panel", UiKit.panel_style(UiKit.PAPER, 20, 14))
+	_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_bar.offset_left = 16
+	_bar.offset_right = -16
+	_bar.offset_top = -132
+	_bar.offset_bottom = -12
+	add_child(_bar)
+	var scroll := ScrollContainer.new()
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bar.add_child(scroll)
+	_items_row = HBoxContainer.new()
+	_items_row.add_theme_constant_override("separation", 10)
+	scroll.add_child(_items_row)
+
+
+func open(which: String) -> void:
+	area = which
+	_bag_sel = ""
+	_selected = -1
+	_new_rot = 0.0
+	_paint.visible = true
+	show()
+	_refresh()
+
+
+func close() -> void:
+	house.show_ring(area, -1)
+	house.show_ghost(area, "", Vector2.ZERO, 0.0)
+	hide()
+
+
+func _refresh() -> void:
+	for c in _items_row.get_children():
+		c.queue_free()
+	var bag := GameSave.bag_for(data, area)
+	if bag.is_empty():
+		var shop := "Mobilya" if area == "ic" else "Bahçe"
+		_items_row.add_child(UiKit.label("Çantan boş. %s Mağazası'ndan eşya al!" % shop, 22))
+	for entry in bag:
+		var id: String = entry[0]
+		var b := UiKit.button("%s  x%d" % [Catalog.ITEMS[id]["ad"], entry[1]], UiKit.SOFT, 22, 72)
+		b.custom_minimum_size.x = 150
+		UiKit.style_button(b, Color.WHITE, UiKit.SUN if id == _bag_sel else UiKit.SOFT)
+		b.pressed.connect(_on_bag_pick.bind(id))
+		_items_row.add_child(b)
+	house.show_ring(area, _selected)
+	_rotate.disabled = _selected < 0 and _bag_sel.is_empty()
+	_remove.disabled = _selected < 0
+	if not _bag_sel.is_empty():
+		_hint.text = "%s nereye gitsin? Yere dokun." % Catalog.ITEMS[_bag_sel]["ad"]
+	elif _selected >= 0:
+		_hint.text = "Taşımak için boş bir yere dokun"
+	else:
+		_hint.text = "Aşağıdan bir eşya seç ya da konmuş bir eşyaya dokun"
+
+
+func _on_bag_pick(id: String) -> void:
+	_bag_sel = "" if _bag_sel == id else id
+	_selected = -1
+	if _bag_sel.is_empty():
+		house.show_ghost(area, "", Vector2.ZERO, 0.0)
+	_refresh()
+
+
+func _on_rotate() -> void:
+	if not _bag_sel.is_empty():
+		_new_rot = wrapf(_new_rot + PI / 2.0, 0.0, TAU)
+		return
+	if _selected >= 0:
+		GameSave.rotate_item(data, area, _selected)
+		_changed()
+
+
+func _on_remove() -> void:
+	if _selected >= 0 and GameSave.pick_up(data, area, _selected):
+		_selected = -1
+		_changed()
+
+
+func _on_done() -> void:
+	close()
+	done.emit()
+
+
+func _changed() -> void:
+	GameSave.save(data)
+	house.rebuild()
+	_refresh()
+
+
+## Ekranda dokunulan nokta -> alanın zeminindeki yerel nokta (x, z).
+func _floor_point(screen: Vector2) -> Variant:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return null
+	var origin := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	if absf(dir.y) < 0.001:
+		return null
+	var t := -origin.y / dir.y
+	if t < 0.0:
+		return null
+	var hit := origin + dir * t
+	var o: Vector3 = GameSave.AREAS[area]["origin"]
+	var local := Vector2(hit.x - o.x, hit.z - o.z)
+	var r: Rect2 = GameSave.AREAS[area]["rect"]
+	if not r.grow(1.0).has_point(local):
+		return null
+	return local
+
+
+func _over_ui(pos: Vector2) -> bool:
+	return _bar.get_global_rect().has_point(pos) or _side.get_global_rect().has_point(pos)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var touch := event as InputEventScreenTouch
+	var motion := event as InputEventMouseMotion
+	if motion != null and not _bag_sel.is_empty():
+		var p = _floor_point(motion.position)
+		if p != null:
+			house.show_ghost(area, _bag_sel, p, _new_rot)
+	if touch == null:
+		return
+	if touch.pressed:
+		_press_pos = touch.position
+		_press_index = touch.index
+	elif touch.index == _press_index:
+		_press_index = -1
+		if touch.position.distance_to(_press_pos) <= TAP_MOVE and not _over_ui(touch.position):
+			tap(touch.position)
+
+
+## Ekrandaki bir noktaya dokunma (testlerde de kullanılır).
+func tap(screen: Vector2) -> void:
+	var p = _floor_point(screen)
+	if p == null:
+		return
+	tap_local(p)
+
+
+func tap_local(p: Vector2) -> void:
+	if not _bag_sel.is_empty():
+		var idx := GameSave.place(data, area, _bag_sel, p, _new_rot)
+		if idx < 0:
+			_hint.text = "Oraya sığmıyor, başka yere dokun"
+			return
+		if GameSave.bag_count(data, _bag_sel) <= 0:
+			_bag_sel = ""
+			house.show_ghost(area, "", Vector2.ZERO, 0.0)
+		_selected = -1
+		_changed()
+		return
+	var near := GameSave.nearest(data, area, p)
+	if near >= 0:
+		_selected = near
+		_refresh()
+	elif _selected >= 0:
+		if GameSave.move(data, area, _selected, p):
+			_changed()
+		else:
+			_hint.text = "Oraya sığmıyor, başka yere dokun"
+	else:
+		_refresh()
+
+
+func _fit_screen() -> void:
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
