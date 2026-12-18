@@ -1,22 +1,23 @@
 extends RefCounted
-## Oyuncunun ilerlemesi: altın, satın alınan eşyalar (çanta) ve evi.
+## Oyuncunun ilerlemesi: altın, satın alınan eşyalar (çanta), arsaları ve evleri.
 ## Bütün kurallar (satın alma, yerleştirme, kaldırma) burada; böylece testlerle denenebilir
 ## ve çok oyunculu aşamada aynı kurallar sunucuda da çalıştırılabilir.
 
 const Catalog = preload("res://scripts/catalog.gd")
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const Rewards = preload("res://scripts/rewards.gd")
+const Plots = preload("res://scripts/plots.gd")
 
 const SAVE_PATH := "user://oyun.json"
 const START_COINS := 150
 const MAX_COINS := 999999
 const MAX_ITEMS := 40  # bir alanda en fazla eşya (telefonda akıcı kalsın)
 
-## Eşya koyulabilen iki alan. "ic": evin içi (adadan uzakta ayrı bir oda),
-## "dis": evin bahçesi (adada, arsanın ortası origin). rect yerel x/z sınırları.
+## Her arsada eşya koyulabilen iki alan. "ic": evin içi (adadan uzakta ayrı bir oda),
+## "dis": evin bahçesi (arsanın ortası origin). rect yerel x/z sınırları; dünyadaki yeri plots.gd'de.
 const AREAS := {
-	"ic": {"origin": Vector3(150, 0, 0), "rect": Rect2(-4.4, -3.4, 8.8, 6.8)},
-	"dis": {"origin": Vector3(0, 0, 20), "rect": Rect2(-6.0, -6.0, 12.0, 12.0)},
+	"ic": {"rect": Rect2(-4.4, -3.4, 8.8, 6.8)},
+	"dis": {"rect": Rect2(-6.0, -6.0, 12.0, 12.0)},
 }
 ## Bahçede evin kapladığı yer (yerel); buraya eşya konamaz.
 const HOUSE_FOOTPRINT := Rect2(-3.0, 0.4, 6.0, 5.2)
@@ -31,19 +32,23 @@ static func defaults() -> Dictionary:
 	var out := {
 		"coins": START_COINS,
 		"bag": {},  # eşya -> adet (satın alınmış, henüz yerleştirilmemiş)
-		"house": {
-			"built": false,
-			"wall": WALL_COLORS[0],
-			"roof": ROOF_COLORS[0],
-			"inner": INNER_COLORS[0],
-			"floor": FLOOR_COLORS[0],
-			"ic": [],  # [{"id", "x", "z", "rot"}] yerel konumlar
-			"dis": [],
-		},
+		"plots": {},  # sahip olunan arsalar: arsa -> ev (house_defaults biçiminde)
 	}
 	out.merge(Rewards.defaults())
 	return out
 
+
+## Yeni alınan bir arsanın evi (henüz kurulmamış).
+static func house_defaults() -> Dictionary:
+	return {
+		"built": false,
+		"wall": WALL_COLORS[0],
+		"roof": ROOF_COLORS[0],
+		"inner": INNER_COLORS[0],
+		"floor": FLOOR_COLORS[0],
+		"ic": [],  # [{"id", "x", "z", "rot"}] yerel konumlar
+		"dis": [],
+	}
 
 static func load_data() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):
@@ -74,28 +79,66 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 				if n > 0:
 					out["bag"][str(id)] = n
 	Rewards.sanitize(raw, out)
-	var house = raw.get("house", {})
-	if typeof(house) == TYPE_DICTIONARY:
-		var h: Dictionary = out["house"]
-		h["built"] = bool(house.get("built", false))
-		for key in ["wall", "roof", "inner", "floor"]:
-			var c := str(house.get(key, "")).to_lower()
-			if AvatarData.is_hex_color(c):
-				h[key] = c
-		for area in AREAS:
-			var list = house.get(area, [])
-			if typeof(list) != TYPE_ARRAY:
-				continue
-			for item in list:
-				if typeof(item) != TYPE_DICTIONARY or h[area].size() >= MAX_ITEMS:
-					continue
-				var id := str(item.get("id", ""))
-				if not Catalog.ITEMS.has(id) or Catalog.ITEMS[id]["yer"] != area:
-					continue
-				var p := clamp_point(area, Vector2(float(item.get("x", 0)), float(item.get("z", 0))))
-				h[area].append({"id": id, "x": p.x, "z": p.y, "rot": wrapf(float(item.get("rot", 0)), 0.0, TAU)})
+	var plots = raw.get("plots", {})
+	if typeof(plots) == TYPE_DICTIONARY:
+		for pid in plots:
+			if Plots.index_of(str(pid)) >= 0 and typeof(plots[pid]) == TYPE_DICTIONARY:
+				out["plots"][str(pid)] = sanitize_house(plots[pid])
+	# v0.6/v0.7 kayıtları: tek ev vardı ve ilk arsadaydı (aynı yer, aynı yön)
+	var old = raw.get("house", {})
+	if typeof(old) == TYPE_DICTIONARY and not out["plots"].has("a1"):
+		var h := sanitize_house(old)
+		if h["built"] or not h["ic"].is_empty() or not h["dis"].is_empty():
+			out["plots"]["a1"] = h
 	return out
 
+
+static func sanitize_house(house: Dictionary) -> Dictionary:
+	var h := house_defaults()
+	h["built"] = bool(house.get("built", false))
+	for key in ["wall", "roof", "inner", "floor"]:
+		var c := str(house.get(key, "")).to_lower()
+		if AvatarData.is_hex_color(c):
+			h[key] = c
+	for area in AREAS:
+		var list = house.get(area, [])
+		if typeof(list) != TYPE_ARRAY:
+			continue
+		for item in list:
+			if typeof(item) != TYPE_DICTIONARY or h[area].size() >= MAX_ITEMS:
+				continue
+			var id := str(item.get("id", ""))
+			if not Catalog.ITEMS.has(id) or Catalog.ITEMS[id]["yer"] != area:
+				continue
+			var p := clamp_point(area, Vector2(float(item.get("x", 0)), float(item.get("z", 0))))
+			h[area].append({"id": id, "x": p.x, "z": p.y, "rot": wrapf(float(item.get("rot", 0)), 0.0, TAU)})
+	return h
+
+
+# ---------- arsalar ----------
+
+static func owns(data: Dictionary, pid: String) -> bool:
+	return data["plots"].has(pid)
+
+
+## Arsayı satın alır. Parası yetmezse ya da zaten alınmışsa false.
+static func buy_plot(data: Dictionary, pid: String) -> bool:
+	var p := Plots.find(pid)
+	if p.is_empty() or owns(data, pid) or int(data["coins"]) < int(p["fiyat"]):
+		return false
+	data["coins"] = int(data["coins"]) - int(p["fiyat"])
+	data["plots"][pid] = house_defaults()
+	return true
+
+
+static func any_built(data: Dictionary) -> bool:
+	for pid in data["plots"]:
+		if data["plots"][pid]["built"]:
+			return true
+	return false
+
+
+# ---------- eşyalar ----------
 
 static func can_afford(data: Dictionary, id: String) -> bool:
 	return Catalog.ITEMS.has(id) and int(data["coins"]) >= int(Catalog.ITEMS[id]["fiyat"])
@@ -143,10 +186,10 @@ static func is_free_spot(area: String, p: Vector2) -> bool:
 
 
 ## Çantadaki bir eşyayı alana koyar. Başarılıysa eşyanın listedeki sırası, değilse -1.
-static func place(data: Dictionary, area: String, id: String, p: Vector2, rot: float = 0.0) -> int:
-	if bag_count(data, id) <= 0 or Catalog.ITEMS[id]["yer"] != area:
+static func place(data: Dictionary, pid: String, area: String, id: String, p: Vector2, rot: float = 0.0) -> int:
+	if not owns(data, pid) or bag_count(data, id) <= 0 or Catalog.ITEMS[id]["yer"] != area:
 		return -1
-	var list: Array = data["house"][area]
+	var list: Array = data["plots"][pid][area]
 	if list.size() >= MAX_ITEMS:
 		return -1
 	var q := clamp_point(area, p)
@@ -160,8 +203,8 @@ static func place(data: Dictionary, area: String, id: String, p: Vector2, rot: f
 
 
 ## Yerleştirilmiş eşyayı başka yere taşır.
-static func move(data: Dictionary, area: String, index: int, p: Vector2) -> bool:
-	var list: Array = data["house"][area]
+static func move(data: Dictionary, pid: String, area: String, index: int, p: Vector2) -> bool:
+	var list: Array = data["plots"][pid][area]
 	if index < 0 or index >= list.size():
 		return false
 	var q := clamp_point(area, p)
@@ -172,15 +215,15 @@ static func move(data: Dictionary, area: String, index: int, p: Vector2) -> bool
 	return true
 
 
-static func rotate_item(data: Dictionary, area: String, index: int) -> void:
-	var list: Array = data["house"][area]
+static func rotate_item(data: Dictionary, pid: String, area: String, index: int) -> void:
+	var list: Array = data["plots"][pid][area]
 	if index >= 0 and index < list.size():
 		list[index]["rot"] = wrapf(float(list[index]["rot"]) + PI / 2.0, 0.0, TAU)
 
 
 ## Yerleştirilmiş eşyayı kaldırıp çantaya geri koyar.
-static func pick_up(data: Dictionary, area: String, index: int) -> bool:
-	var list: Array = data["house"][area]
+static func pick_up(data: Dictionary, pid: String, area: String, index: int) -> bool:
+	var list: Array = data["plots"][pid][area]
 	if index < 0 or index >= list.size():
 		return false
 	var id: String = list[index]["id"]
@@ -190,10 +233,10 @@ static func pick_up(data: Dictionary, area: String, index: int) -> bool:
 
 
 ## Verilen noktaya en yakın eşyanın sırası (en fazla max_dist uzaklıkta), yoksa -1.
-static func nearest(data: Dictionary, area: String, p: Vector2, max_dist: float = 1.2) -> int:
+static func nearest(data: Dictionary, pid: String, area: String, p: Vector2, max_dist: float = 1.2) -> int:
 	var best := -1
 	var best_d := max_dist
-	var list: Array = data["house"][area]
+	var list: Array = data["plots"][pid][area]
 	for i in list.size():
 		var d := p.distance_to(Vector2(float(list[i]["x"]), float(list[i]["z"])))
 		if d <= best_d:

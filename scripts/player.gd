@@ -10,7 +10,7 @@ const WALK_SPEED := 5.2
 const RUN_SPEED := 8.5
 const JUMP_SPEED := 7.2
 const GRAVITY := 20.0
-const ISLAND_LIMIT := 35.0
+const ISLAND_LIMIT := 57.0
 
 var look: Dictionary = {}
 var camera_rig  # camera_rig.gd; yaw değerini okuruz

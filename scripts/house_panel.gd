@@ -70,7 +70,7 @@ func _ready() -> void:
 
 
 func open() -> void:
-	var built: bool = data["house"]["built"]
+	var built: bool = house.h()["built"]
 	_title.text = "Evini boya" if built else "Evini tasarla"
 	_ok.text = "Tamam" if built else "Evimi kur!"
 	house.preview = true
@@ -80,14 +80,14 @@ func open() -> void:
 
 
 func _on_pick(key: String, color: String) -> void:
-	data["house"][key] = color
+	house.h()[key] = color
 	house.rebuild()
 	_refresh()
 
 
 func _on_ok() -> void:
-	just_built = not data["house"]["built"]
-	data["house"]["built"] = true
+	just_built = not house.h()["built"]
+	house.h()["built"] = true
 	house.preview = false
 	GameSave.save(data)
 	house.rebuild()
@@ -98,7 +98,7 @@ func _on_ok() -> void:
 func _refresh() -> void:
 	for s in _swatches:
 		var b: Button = s[2]
-		var selected: bool = data["house"][s[0]] == s[1]
+		var selected: bool = house.h()[s[0]] == s[1]
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var st := UiKit.chip_style(Color(s[1]), 26)
 			st.set_border_width_all(5 if selected else 2)
