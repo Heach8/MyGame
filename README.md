@@ -20,6 +20,10 @@ Ekran görüntüleri her derlemede otomatik alınır: GitHub'da `ekran/main` dal
 
 **Aşama 1: temel oyun**
 
+- Altın (v0.6.0): adada parlayan altınlar toplanır (5 altın), biraz sonra başka yerde yeniden çıkar; yeni oyuncu 150 altınla başlar (`scripts/coins.gd`)
+- Mağazalar: **Mobilya Mağazası** (12 eşya: yatak, kanepe, televizyon, akvaryum...) ve **Bahçe Mağazası** (10 eşya: ağaç, salıncak, kaydırak, havuz, çit...). Kapının önüne gelince **Mağazaya gir** düğmesi çıkar; kartlarda dönen 3B önizleme (`scripts/shop_panel.gd`, eşyalar `scripts/catalog.gd`)
+- Ev kurma: adada oyuncunun arsası var; arsada **Ev kur** ile duvar, çatı, iç duvar ve zemin rengi seçilip ev kurulur. **Evine gir** ile içeri girilir, **Evi düzenle** / **Bahçeyi düzenle** ile çantadaki eşya seçilip yere dokunarak konur; konmuş eşyaya dokunup başka yere taşınır, döndürülür ya da çantaya geri konur (`scripts/house.gd`, `scripts/build_mode.gd`, `scripts/house_panel.gd`)
+- Altın, çanta ve ev tablette `user://oyun.json` olarak saklanır; kurallar (satın alma, yerleştirme) `scripts/game_save.gd` içinde, testli
 - Ada: çimen, kum, deniz, gökyüzü, güneş ışığı ve gölgeler
 - Haritadan yüklenen evler, ağaçlar, çiçekler, banklar, lambalar, havuz (`data/maps/baslangic.json`)
 - Beren'in karakteri: yürüme, koşma, zıplama

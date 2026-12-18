@@ -3,6 +3,8 @@ extends SceneTree
 ## Kullanım: godot --path . --script res://tests/screenshot.gd -- <klasör>
 ## 1) avatar ekranı açıkken karakterin yakın görüntüsü, 2) oyun görünümü.
 
+const GameSave = preload("res://scripts/game_save.gd")
+
 var _frame := 0
 var _main
 var _out := "user://shots"
@@ -45,8 +47,54 @@ func _process(_delta: float) -> bool:
 		cam.make_current()
 	elif _frame == 340:
 		_save("4_yuz.png")
+		_main.rig.camera.make_current()
+		_main.rig.set_focus(false)
+		_main._set_play(true)
+		var d: Dictionary = _main.save_data
+		d.clear()
+		d.merge(GameSave.defaults())
+		d["coins"] = 2000
+		_main._update_coins()
+		_main.shop_panel.open("mobilya")
+		_main.shop_panel._select("kanepe")
+	elif _frame == 380:
+		_save("5_magaza.png")
+		_main.shop_panel._on_close()
+		_furnish()
+		_main.player.teleport(Vector3(-1.5, 0.2, 13.0), PI * 0.85)
+		_main.rig.snap(PI * 0.9, 15.0, 0.45)
+	elif _frame == 450:
+		_save("6_ev_disi.png")
+		_main._enter_house()
+		_main.player.teleport(_main.house.door_inside() + Vector3(1.5, 0, -0.5), PI)
+	elif _frame == 520:
+		_save("7_ev_ici.png")
+		_main._open_build("ic")
+		_main.build.tap_local(Vector2(-3.5, -2.5))
+	elif _frame == 560:
+		_save("8_duzenle.png")
 		quit(0)
 	return false
+
+
+## Ekran görüntüsü için evi kurar ve birkaç eşya yerleştirir.
+func _furnish() -> void:
+	var d: Dictionary = _main.save_data
+	d["house"]["built"] = true
+	d["house"]["roof"] = "#4f7cd6"
+	d["house"]["wall"] = "#ffe0e6"
+	var outside := [["agac", -4.5, -4.0], ["cicek", -2.0, -1.0], ["cicek", 2.0, -1.0], ["bank", 4.0, -3.0], ["salincak", -4.0, 2.0], ["kaydirak", 4.5, 2.0], ["lamba", 1.5, -4.5], ["cit", -2.5, -6.0], ["cit", 2.5, -6.0]]
+	for o in outside:
+		GameSave.buy(d, o[0])
+		GameSave.place(d, "dis", o[0], Vector2(o[1], o[2]))
+	var inside := [["yatak", -3.5, -2.5, 0.0], ["hali", 0.0, 0.0, 0.0], ["kanepe", 1.5, -3.0, 0.0], ["tv", 1.5, 1.0, PI], ["kitaplik", -1.0, -3.2, 0.0], ["saksi", 4.0, -3.0, 0.0], ["abajur", -4.3, -0.5, 0.0], ["ayi", -2.5, 0.5, 0.0], ["akvaryum", 4.0, 0.5, -PI / 2.0], ["masa", -2.5, 2.0, 0.0], ["sandalye", -2.5, 2.8, PI]]
+	for o in inside:
+		GameSave.buy(d, o[0])
+		GameSave.place(d, "ic", o[0], Vector2(o[1], o[2]), o[3])
+	GameSave.buy(d, "dolap")
+	GameSave.buy(d, "sandalye")
+	_main.house.rebuild()
+	_main._update_coins()
 
 
 func _save(file: String) -> void:

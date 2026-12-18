@@ -79,3 +79,16 @@ func set_focus(on: bool) -> void:
 	else:
 		dist_target = _saved_dist
 		pitch_target = _saved_pitch
+
+
+## Kamerayı kaymadan hemen hedefin arkasına koyar (eve girip çıkarken).
+func snap(new_yaw: float, new_dist: float = -1.0, new_pitch: float = -1.0) -> void:
+	yaw = new_yaw
+	if new_dist > 0.0:
+		dist_target = new_dist
+		dist = new_dist
+	if new_pitch > 0.0:
+		pitch_target = new_pitch
+		pitch = new_pitch
+	if target != null:
+		_look = target.global_position + Vector3(0, 1.4, 0)
