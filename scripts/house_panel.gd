@@ -16,6 +16,7 @@ const ROWS := [
 
 var data: Dictionary
 var house  # house.gd
+var just_built := false  # son "Tamam" evi ilk kez mi kurdu
 
 var _title: Label
 var _ok: Button
@@ -85,6 +86,7 @@ func _on_pick(key: String, color: String) -> void:
 
 
 func _on_ok() -> void:
+	just_built = not data["house"]["built"]
 	data["house"]["built"] = true
 	house.preview = false
 	GameSave.save(data)

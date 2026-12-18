@@ -5,6 +5,7 @@ extends Control
 
 signal done
 signal paint_requested
+signal placed  # çantadan bir eşya yerleştirildi (görevler için)
 
 const Catalog = preload("res://scripts/catalog.gd")
 const GameSave = preload("res://scripts/game_save.gd")
@@ -218,6 +219,7 @@ func tap_local(p: Vector2) -> void:
 		if idx < 0:
 			_hint.text = "Oraya sığmıyor, başka yere dokun"
 			return
+		placed.emit()
 		if GameSave.bag_count(data, _bag_sel) <= 0:
 			_bag_sel = ""
 			house.show_ghost(area, "", Vector2.ZERO, 0.0)
