@@ -15,6 +15,7 @@ const TASKS := {
 	"balon_30": {"ad": "30 balon patlat", "olay": "balon", "hedef": 30, "odul": 30},
 	"zipla_20": {"ad": "20 kere zıpla", "olay": "zipla", "hedef": 20, "odul": 15},
 	"magaza_gez": {"ad": "Bir mağazaya gir", "olay": "magaza", "hedef": 1, "odul": 10},
+	"arsa_al": {"ad": "Haritadan bir arsa satın al", "olay": "arsa_al", "hedef": 1, "odul": 30, "evsiz": true},
 	"ev_kur": {"ad": "Arsana evini kur", "olay": "ev_kur", "hedef": 1, "odul": 30, "evsiz": true},
 	"yerlestir_2": {"ad": "Evine 2 eşya yerleştir", "olay": "yerlestir", "hedef": 2, "odul": 25, "ev": true},
 	"eve_gir": {"ad": "Evine gir", "olay": "eve_gir", "hedef": 1, "odul": 10, "ev": true},
@@ -70,7 +71,9 @@ static func ensure_tasks(data: Dictionary, day: String) -> void:
 	var t: Dictionary = data["tasks"]
 	if t["date"] == day and not t["list"].is_empty():
 		return
-	var built: bool = data["house"]["built"]
+	var built := false
+	for pid in data["plots"]:
+		built = built or bool(data["plots"][pid]["built"])
 	var pool := []
 	for id in TASKS:
 		if TASKS[id].get("ev", false) and not built:

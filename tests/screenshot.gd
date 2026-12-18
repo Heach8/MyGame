@@ -104,6 +104,14 @@ func _process(_delta: float) -> bool:
 		_main.balloon._finish()
 	elif _frame == 670:
 		_save("11_balon_son.png")
+		_main.balloon.stop()
+		_main._open_map("a5")
+	elif _frame == 700:
+		_save("12_harita.png")
+		_main.map_panel.hide()
+		_main._go_to_plot("a3")
+	elif _frame == 760:
+		_save("13_satilik_arsa.png")
 		quit(0)
 	return false
 
@@ -111,20 +119,25 @@ func _process(_delta: float) -> bool:
 ## Ekran görüntüsü için evi kurar ve birkaç eşya yerleştirir.
 func _furnish() -> void:
 	var d: Dictionary = _main.save_data
-	d["house"]["built"] = true
-	d["house"]["roof"] = "#4f7cd6"
-	d["house"]["wall"] = "#ffe0e6"
+	for pid in ["a1", "a7"]:
+		GameSave.buy_plot(d, pid)
+		d["plots"][pid]["built"] = true
+	d["plots"]["a1"]["roof"] = "#4f7cd6"
+	d["plots"]["a1"]["wall"] = "#ffe0e6"
+	d["plots"]["a7"]["roof"] = "#3f9a4e"
 	var outside := [["agac", -4.5, -4.0], ["cicek", -2.0, -1.0], ["cicek", 2.0, -1.0], ["bank", 4.0, -3.0], ["salincak", -4.0, 2.0], ["kaydirak", 4.5, 2.0], ["lamba", 1.5, -4.5], ["cit", -2.5, -6.0], ["cit", 2.5, -6.0]]
 	for o in outside:
 		GameSave.buy(d, o[0])
-		GameSave.place(d, "dis", o[0], Vector2(o[1], o[2]))
+		GameSave.place(d, "a1", "dis", o[0], Vector2(o[1], o[2]))
 	var inside := [["yatak", -3.5, -2.5, 0.0], ["hali", 0.0, 0.0, 0.0], ["kanepe", 1.5, -3.0, 0.0], ["tv", 1.5, 1.0, PI], ["kitaplik", -1.0, -3.2, 0.0], ["saksi", 4.0, -3.0, 0.0], ["abajur", -4.3, -0.5, 0.0], ["ayi", -2.5, 0.5, 0.0], ["akvaryum", 4.0, 0.5, -PI / 2.0], ["masa", -2.5, 2.0, 0.0], ["sandalye", -2.5, 2.8, PI]]
 	for o in inside:
 		GameSave.buy(d, o[0])
-		GameSave.place(d, "ic", o[0], Vector2(o[1], o[2]), o[3])
+		GameSave.place(d, "a1", "ic", o[0], Vector2(o[1], o[2]), o[3])
 	GameSave.buy(d, "dolap")
 	GameSave.buy(d, "sandalye")
-	_main.house.rebuild()
+	_main.house = _main.houses["a1"]
+	for pid in _main.houses:
+		_main.houses[pid].rebuild()
 	_main._update_coins()
 
 

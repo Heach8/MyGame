@@ -14,7 +14,7 @@ const UiKit = preload("res://scripts/ui_kit.gd")
 const TAP_MOVE := 16.0  # bundan az kayarsa dokunuş sayılır (çok kayarsa kamera döner)
 
 var data: Dictionary
-var house  # house.gd
+var house  # house.gd (düzenlenen arsa; main.gd açarken verir)
 var area := "ic"
 
 var _bar: PanelContainer
@@ -139,12 +139,12 @@ func _on_rotate() -> void:
 		_new_rot = wrapf(_new_rot + PI / 2.0, 0.0, TAU)
 		return
 	if _selected >= 0:
-		GameSave.rotate_item(data, area, _selected)
+		GameSave.rotate_item(data, house.pid, area, _selected)
 		_changed()
 
 
 func _on_remove() -> void:
-	if _selected >= 0 and GameSave.pick_up(data, area, _selected):
+	if _selected >= 0 and GameSave.pick_up(data, house.pid, area, _selected):
 		_selected = -1
 		_changed()
 
@@ -173,8 +173,7 @@ func _floor_point(screen: Vector2) -> Variant:
 	if t < 0.0:
 		return null
 	var hit := origin + dir * t
-	var o: Vector3 = GameSave.AREAS[area]["origin"]
-	var local := Vector2(hit.x - o.x, hit.z - o.z)
+	var local: Vector2 = house.to_local_xz(area, hit)
 	var r: Rect2 = GameSave.AREAS[area]["rect"]
 	if not r.grow(1.0).has_point(local):
 		return null
@@ -215,7 +214,7 @@ func tap(screen: Vector2) -> void:
 
 func tap_local(p: Vector2) -> void:
 	if not _bag_sel.is_empty():
-		var idx := GameSave.place(data, area, _bag_sel, p, _new_rot)
+		var idx := GameSave.place(data, house.pid, area, _bag_sel, p, _new_rot)
 		if idx < 0:
 			_hint.text = "Oraya sığmıyor, başka yere dokun"
 			return
@@ -226,12 +225,12 @@ func tap_local(p: Vector2) -> void:
 		_selected = -1
 		_changed()
 		return
-	var near := GameSave.nearest(data, area, p)
+	var near := GameSave.nearest(data, house.pid, area, p)
 	if near >= 0:
 		_selected = near
 		_refresh()
 	elif _selected >= 0:
-		if GameSave.move(data, area, _selected, p):
+		if GameSave.move(data, house.pid, area, _selected, p):
 			_changed()
 		else:
 			_hint.text = "Oraya sığmıyor, başka yere dokun"

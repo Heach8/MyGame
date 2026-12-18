@@ -15,6 +15,8 @@ const HouseScript = preload("res://scripts/house.gd")
 const CoinsScript = preload("res://scripts/coins.gd")
 const ShopPanelScript = preload("res://scripts/shop_panel.gd")
 const HousePanelScript = preload("res://scripts/house_panel.gd")
+const Plots = preload("res://scripts/plots.gd")
+const MapPanelScript = preload("res://scripts/map_panel.gd")
 const BuildModeScript = preload("res://scripts/build_mode.gd")
 const Rewards = preload("res://scripts/rewards.gd")
 const RewardsPanelScript = preload("res://scripts/rewards_panel.gd")
@@ -22,7 +24,7 @@ const BalloonGameScript = preload("res://scripts/balloon_game.gd")
 
 const BALLOON_STAND := Vector3(0, 0, -15)
 
-const ISLAND_RADIUS := 36.0
+const ISLAND_RADIUS := Plots.ISLAND_RADIUS
 const START_MAP := "res://data/maps/baslangic.json"
 
 var player  # oyuncu (player.gd)
@@ -32,7 +34,10 @@ var editor  # avatar ekranı (avatar_editor.gd)
 var avatar_button: Button
 
 var save_data: Dictionary  # altın, çanta ve ev (game_save.gd)
-var house  # house.gd
+var house  # house.gd: oyuncunun şu an yanında ya da içinde olduğu arsa
+var houses := {}  # arsa -> house.gd
+var map_panel  # map_panel.gd
+var map_button: Button
 var coins  # coins.gd
 var shop_panel  # shop_panel.gd
 var house_panel  # house_panel.gd
@@ -76,14 +81,18 @@ func _ready() -> void:
 	for i in friends.size():
 		var npc = NpcScript.new()
 		npc.look = friends[i]
-		npc.island_radius = ISLAND_RADIUS - 6.0
+		npc.island_radius = 30.0
 		add_child(npc)
 		npc.global_position = Vector3(-6.0 + i * 6.0, 0.2, -1.0)
 
-	house = HouseScript.new()
-	house.data = save_data
-	house.owner_name = str(player.look.get("name", ""))
-	add_child(house)
+	for pid in Plots.ids():
+		var hn = HouseScript.new()
+		hn.data = save_data
+		hn.pid = pid
+		hn.owner_name = str(player.look.get("name", ""))
+		add_child(hn)
+		houses[pid] = hn
+	house = houses[Plots.ids()[0]]
 
 	coins = CoinsScript.new()
 	coins.player = player
@@ -142,6 +151,16 @@ func _ready() -> void:
 	house_panel.hide()
 	house_panel.finished.connect(_on_house_panel_done)
 
+	map_panel = MapPanelScript.new()
+	map_panel.name = "HaritaEkrani"
+	map_panel.data = save_data
+	map_panel.stand_pos = BALLOON_STAND
+	ui.add_child(map_panel)
+	map_panel.hide()
+	map_panel.closed.connect(func(): _set_play(true))
+	map_panel.bought.connect(_on_plot_bought)
+	map_panel.go_to.connect(_go_to_plot)
+
 	balloon.build_ui(ui)
 	balloon.finished.connect(_on_balloon_finished)
 	balloon.exited.connect(func(): _set_play(true))
@@ -180,6 +199,7 @@ func _open_avatar_editor() -> void:
 	touch.hide()
 	avatar_button.hide()
 	tasks_button.hide()
+	map_button.hide()
 	action_box.hide()
 	player.input_enabled = false
 	player.face_yaw(rig.yaw)
@@ -196,8 +216,9 @@ func _on_avatar_done(look: Dictionary) -> void:
 	player.avatar.apply_look(look)
 	editor.hide()
 	rig.set_focus(false)
-	house.owner_name = str(look.get("name", ""))
-	house.rebuild()
+	for pid in houses:
+		houses[pid].owner_name = str(look.get("name", ""))
+		houses[pid].rebuild()
 	_set_play(true)
 	_show_daily_gift()
 
@@ -262,7 +283,7 @@ func _build_environment() -> void:
 func _build_ground() -> void:
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(600, 600)
+	plane.size = Vector2(1400, 1400)
 	water.mesh = plane
 	water.material_override = MapBuilder.mat(Color("37a6d8"), 0.15)
 	water.position.y = -0.45
@@ -324,6 +345,10 @@ func _make_hud() -> Control:
 	avatar_button.pressed.connect(_open_avatar_editor)
 	row.add_child(avatar_button)
 
+	map_button = UiKit.button("Harita", Color("5bb3ff"), 22, 0)
+	map_button.pressed.connect(_open_map.bind(""))
+	row.add_child(map_button)
+
 	tasks_button = UiKit.button("Görevler", Color("b48cff"), 22, 0)
 	tasks_button.pressed.connect(_open_tasks)
 	row.add_child(tasks_button)
@@ -370,8 +395,8 @@ func _coin_blocked(map_root: Node3D) -> Array:
 			out.append([Vector2(n.position.x, n.position.z), float(MapBuilder.KINDS[kind]["r"]) + 0.8])
 	for id in Catalog.SHOPS:
 		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
-	var plot: Vector3 = GameSave.AREAS["dis"]["origin"]
-	out.append([Vector2(plot.x, plot.z), 8.0])
+	for p in Plots.all():
+		out.append([Vector2(p["pos"].x, p["pos"].z), 8.6])
 	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z), 3.0])
 	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z - 5.5), 4.5])
 	return out
@@ -398,11 +423,12 @@ func _set_play(on: bool) -> void:
 	touch.visible = on
 	avatar_button.visible = on
 	tasks_button.visible = on
+	map_button.visible = on
 	action_box.visible = on
 	player.input_enabled = on
 	if not on:
 		player.joystick_vector = Vector2.ZERO
-	_action_key = ""
+	_action_key = "-"
 
 
 func _process(_delta: float) -> void:
@@ -439,13 +465,21 @@ func _context_actions() -> Array:
 	for id in Catalog.SHOPS:
 		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
 			return [["Mağazaya gir", _open_shop.bind(id), UiKit.SUN]]
-	if house.is_built():
-		if Vector2(p.x, p.z).distance_to(_flat(house.door_outside())) < 2.4:
+	for pid in houses:
+		var hn = houses[pid]
+		if hn.is_built() and Vector2(p.x, p.z).distance_to(_flat(hn.door_outside())) < 2.4:
+			house = hn
 			return [["Evine gir", _enter_house, UiKit.SUN], ["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
-		if house.in_plot(p):
-			return [["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
-	elif house.in_plot(p):
-		return [["Ev kur", _open_house_panel, UiKit.GREEN]]
+	for pid in houses:
+		var hn = houses[pid]
+		if not hn.in_plot(p):
+			continue
+		house = hn
+		if not hn.owned():
+			return [["Arsa: %d altın" % int(Plots.find(pid)["fiyat"]), _open_map.bind(pid), UiKit.SUN]]
+		if not hn.is_built():
+			return [["Ev kur", _open_house_panel, UiKit.GREEN]]
+		return [["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
 	return []
 
 
@@ -469,6 +503,7 @@ func _open_house_panel() -> void:
 		build.hide()
 	else:
 		_set_play(false)
+	house_panel.house = house
 	house_panel.open()
 
 
@@ -483,6 +518,7 @@ func _on_house_panel_done() -> void:
 func _open_build(area: String) -> void:
 	_set_play(false)
 	_build_active = true
+	build.house = house
 	build.open(area)
 
 
@@ -494,19 +530,19 @@ func _on_build_done() -> void:
 func _enter_house() -> void:
 	inside = true
 	_event("eve_gir")
-	var o: Vector3 = GameSave.AREAS["ic"]["origin"]
+	var o: Vector3 = house.xform("ic").origin
 	player.limit_rect = Rect2(o.x - 4.6, o.z - 3.6, 9.2, 7.2)
 	player.teleport(house.door_inside(), PI)
 	rig.snap(0.0, 9.0, 0.8)
-	_action_key = ""
+	_action_key = "-"
 
 
 func _exit_house() -> void:
 	inside = false
 	player.limit_rect = Rect2()
-	player.teleport(house.door_outside() + Vector3(0, 0.2, -0.8), PI)
-	rig.snap(PI, 10.0, 0.42)
-	_action_key = ""
+	player.teleport(house.xform("dis") * Vector3(0, 0.2, -1.0), house.outside_yaw())
+	rig.snap(house.outside_yaw(), 10.0, 0.42)
+	_action_key = "-"
 
 
 # ---------- günlük hediye, görevler, balon oyunu ----------
@@ -572,3 +608,31 @@ func toast(text: String) -> void:
 	tw.tween_interval(2.6)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(chip.queue_free)
+
+
+# ---------- harita ve arsalar ----------
+
+func _open_map(pid: String) -> void:
+	_set_play(false)
+	map_panel.player_pos = player.global_position
+	map_panel.open(pid)
+
+
+func _on_plot_bought(pid: String) -> void:
+	GameSave.save(save_data)
+	houses[pid].rebuild()
+	_update_coins()
+	toast("%s artık senin!" % Plots.find(pid)["ad"])
+	_event("arsa_al")
+
+
+## Oyuncuyu arsanın önüne (adanın ortası tarafına) ışınlar.
+func _go_to_plot(pid: String) -> void:
+	if inside:
+		inside = false
+		player.limit_rect = Rect2()
+	var hn = houses[pid]
+	house = hn
+	player.teleport(hn.xform("dis") * Vector3(0, 0.3, -7.5), hn.outside_yaw() + PI)
+	rig.snap(hn.outside_yaw(), 12.0, 0.5)
+	_set_play(true)

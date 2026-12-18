@@ -1,23 +1,25 @@
 extends Node3D
-## Oyuncunun evi: adadaki arsa, kurulunca dışarıdan görünen ev ve ayrı bir yerde duran evin içi.
+## Bir arsa ve üstündeki ev: adadaki arsa (satılıkken tabelası), kurulunca dışarıdan görünen ev
+## ve ayrı bir yerde duran evin içi. Her arsa için bir tane. Konum ve yön plots.gd'den gelir.
 ## Eşyalar GameSave verisinden çizilir; veri değişince rebuild() çağrılır.
 
 const Catalog = preload("res://scripts/catalog.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Plots = preload("res://scripts/plots.gd")
 
 const ROOM_HALF := Vector2(5.0, 4.0)  # odanın iç yarı genişliği (x) ve yarı derinliği (z)
 const WALL_H := 3.0
 
 var data: Dictionary
+var pid := "a1"  # arsanın kimliği (plots.gd)
 var owner_name := "Beren"
 var preview := false  # ev tasarlanırken, kurulmadan önce de göster
 
-var plot_origin: Vector3 = GameSave.AREAS["dis"]["origin"]
-var room_origin: Vector3 = GameSave.AREAS["ic"]["origin"]
-
 var _exterior: Node3D
 var _plot_sign: Node3D
+var _sign_text: Label3D
+var _room: Node3D
 var _items := {"ic": null, "dis": null}
 var _walls := []  # [MeshInstance3D, dış normal]
 var _floor_mat: StandardMaterial3D
@@ -29,13 +31,12 @@ var _ghost_id := ""
 
 
 func _ready() -> void:
-	name = "Ev"
+	name = "Arsa_" + pid
 	_build_plot()
-	_build_room()
 	for area in _items:
 		var holder := Node3D.new()
 		holder.name = "Esyalar_" + area
-		holder.position = GameSave.AREAS[area]["origin"]
+		holder.transform = xform(area)
 		add_child(holder)
 		_items[area] = holder
 	_ring = MeshInstance3D.new()
@@ -49,44 +50,78 @@ func _ready() -> void:
 	rebuild()
 
 
+## Alanın (bahçe "dis" ya da evin içi "ic") yerel -> dünya dönüşümü.
+func xform(area: String) -> Transform3D:
+	return Plots.area_xform(pid, area)
+
+
+## Dünyadaki bir noktanın alandaki yerel x/z konumu.
+func to_local_xz(area: String, world: Vector3) -> Vector2:
+	var l := xform(area).affine_inverse() * world
+	return Vector2(l.x, l.z)
+
+
 ## Evin kapısının önü (dışarıda, dünya konumu).
 func door_outside() -> Vector3:
-	return plot_origin + Vector3(0, 0, -0.2)
+	return xform("dis") * Vector3(0, 0, -0.2)
 
 
 ## Evin içinde giriş noktası (dünya konumu).
 func door_inside() -> Vector3:
-	return room_origin + Vector3(0, 0.2, ROOM_HALF.y - 1.2)
+	return xform("ic") * Vector3(0, 0.2, ROOM_HALF.y - 1.2)
+
+
+## Kapıdan dışarı çıkınca bakılan yön (adanın ortasına doğru) için kamera açısı.
+func outside_yaw() -> float:
+	return float(Plots.find(pid)["yaw"]) + PI
+
+
+func owned() -> bool:
+	return GameSave.owns(data, pid)
+
+
+func h() -> Dictionary:
+	return data["plots"].get(pid, {})
 
 
 func is_built() -> bool:
-	return bool(data["house"]["built"])
+	return owned() and bool(h()["built"])
 
 
-## Arsanın içinde mi? (ev kurmak ve bahçeyi düzenlemek için)
+## Arsanın içinde mi? (satın almak, ev kurmak ve bahçeyi düzenlemek için)
 func in_plot(world: Vector3) -> bool:
 	var r: Rect2 = GameSave.AREAS["dis"]["rect"]
-	return r.grow(0.5).has_point(Vector2(world.x - plot_origin.x, world.z - plot_origin.z))
+	return r.grow(0.5).has_point(to_local_xz("dis", world))
 
 
-## Bütün görünümü veriden yeniden kurar (renkler, ev, eşyalar).
+## Bütün görünümü veriden yeniden kurar (tabela, renkler, ev, eşyalar).
 func rebuild() -> void:
-	var h: Dictionary = data["house"]
 	if _exterior != null:
 		_exterior.queue_free()
 		_exterior = null
+	var plot := Plots.find(pid)
 	_plot_sign.visible = not (is_built() or preview)
+	if owned():
+		_sign_text.text = "Senin arsan!\nBuraya ev kur"
+	else:
+		_sign_text.text = "SATILIK\n%d altın\n%s" % [int(plot["fiyat"]), ", ".join(plot["ozellik"])]
+	for area in _items:
+		for c in _items[area].get_children():
+			c.queue_free()
+	if not owned():
+		return
+	var hd := h()
 	if is_built() or preview:
-		_exterior = _make_exterior(Color(h["wall"]), Color(h["roof"]))
+		_exterior = _make_exterior(Color(hd["wall"]), Color(hd["roof"]))
 		add_child(_exterior)
-	_floor_mat.albedo_color = Color(h["floor"])
-	_wall_mat.albedo_color = Color(h["inner"])
-	_band_mat.albedo_color = Color(h["inner"]).darkened(0.18)
+	if _room == null:
+		_build_room()
+	_floor_mat.albedo_color = Color(hd["floor"])
+	_wall_mat.albedo_color = Color(hd["inner"])
+	_band_mat.albedo_color = Color(hd["inner"]).darkened(0.18)
 	for area in _items:
 		var holder: Node3D = _items[area]
-		for c in holder.get_children():
-			c.queue_free()
-		var list: Array = h[area]
+		var list: Array = hd[area]
 		for i in list.size():
 			var it: Dictionary = list[i]
 			var n := Catalog.make(it["id"])
@@ -98,14 +133,14 @@ func rebuild() -> void:
 
 ## Seçili eşyanın etrafındaki sarı halka. index < 0 ise gizler.
 func show_ring(area: String, index: int) -> void:
-	var list: Array = data["house"][area]
+	var list: Array = h().get(area, [])
 	if index < 0 or index >= list.size():
 		_ring.visible = false
 		return
 	var it: Dictionary = list[index]
 	var r := maxf(float(Catalog.ITEMS[it["id"]]["r"]), 0.6) + 0.25
 	_ring.scale = Vector3(r / 0.9, 1, r / 0.9)
-	_ring.global_position = GameSave.AREAS[area]["origin"] + Vector3(float(it["x"]), 0.03, float(it["z"]))
+	_ring.global_position = xform(area) * Vector3(float(it["x"]), 0.03, float(it["z"]))
 	_ring.visible = true
 
 
@@ -130,8 +165,7 @@ func show_ghost(area: String, id: String, local: Vector2, rot: float) -> void:
 			l.queue_free()
 		add_child(_ghost)
 	var q := GameSave.clamp_point(area, local)
-	_ghost.global_position = GameSave.AREAS[area]["origin"] + Vector3(q.x, 0.02, q.y)
-	_ghost.rotation.y = rot
+	_ghost.global_transform = xform(area) * Transform3D(Basis(Vector3.UP, rot), Vector3(q.x, 0.02, q.y))
 	var spot_ok := GameSave.is_free_spot(area, q)
 	var m := (_ghost.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override as StandardMaterial3D
 	m.albedo_color = Color(1, 1, 1, 0.45) if spot_ok else Color(1, 0.3, 0.3, 0.45)
@@ -140,7 +174,7 @@ func show_ghost(area: String, id: String, local: Vector2, rot: float) -> void:
 func _process(_delta: float) -> void:
 	# Oyuncu içerideyken kameranın önüne gelen duvarları gizle (bebek evi görünümü).
 	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	if cam == null or _room == null:
 		return
 	var p := cam.global_position
 	for w in _walls:
@@ -154,7 +188,7 @@ func _process(_delta: float) -> void:
 func _build_plot() -> void:
 	var plot := Node3D.new()
 	plot.name = "Arsa"
-	plot.position = plot_origin
+	plot.transform = xform("dis")
 	add_child(plot)
 	var r: Rect2 = GameSave.AREAS["dis"]["rect"]
 	var grass := MeshInstance3D.new()
@@ -181,24 +215,28 @@ func _build_plot() -> void:
 	# ev kurulmadan önce duran tabela
 	_plot_sign = Node3D.new()
 	plot.add_child(_plot_sign)
-	_plot_sign.position = Vector3(0, 0, 2.5)
-	var pole := MeshInstance3D.new()
-	pole.mesh = MapBuilder.box(Vector3(0.14, 1.6, 0.14))
-	pole.material_override = MapBuilder.mat(Color("8a5a3b"))
-	pole.position.y = 0.8
-	_plot_sign.add_child(pole)
+	_plot_sign.position = Vector3(0, 0, -1.0)
+	for px in [-1.3, 1.3]:
+		var pole := MeshInstance3D.new()
+		pole.mesh = MapBuilder.box(Vector3(0.14, 2.0, 0.14))
+		pole.material_override = MapBuilder.mat(Color("8a5a3b"))
+		pole.position = Vector3(px, 1.0, 0)
+		_plot_sign.add_child(pole)
 	var board := MeshInstance3D.new()
-	board.mesh = MapBuilder.box(Vector3(2.6, 0.9, 0.1))
+	board.mesh = MapBuilder.box(Vector3(3.2, 1.5, 0.1))
 	board.material_override = MapBuilder.mat(Color("fffaf0"))
-	board.position = Vector3(0, 1.7, 0)
+	board.position = Vector3(0, 2.0, 0)
 	_plot_sign.add_child(board)
 	var text := Label3D.new()
-	text.text = "Senin arsan!\nBuraya ev kur"
-	text.font_size = 64
+	text.text = ""
+	_sign_text = text
+	text.font_size = 56
 	text.outline_size = 0
 	text.pixel_size = 0.005
+	text.width = 600
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.modulate = Color("1f2a44")
-	text.position = Vector3(0, 1.7, -0.07)
+	text.position = Vector3(0, 2.0, -0.07)
 	text.rotation.y = PI
 	_plot_sign.add_child(text)
 
@@ -206,7 +244,7 @@ func _build_plot() -> void:
 func _make_exterior(wall_color: Color, roof_color: Color) -> Node3D:
 	var node := Node3D.new()
 	node.name = "EvDis"
-	node.position = plot_origin + Vector3(0, 0, 3.0)
+	node.transform = xform("dis") * Transform3D(Basis.IDENTITY, Vector3(0, 0, 3.0))
 	var wall := MapBuilder.mat(wall_color)
 	var trim := MapBuilder.mat(Color.WHITE)
 	_box(node, Vector3(5.4, 3.0, 4.4), wall, Vector3(0, 1.5, 0))
@@ -262,7 +300,8 @@ func _make_exterior(wall_color: Color, roof_color: Color) -> Node3D:
 func _build_room() -> void:
 	var room := Node3D.new()
 	room.name = "EvIci"
-	room.position = room_origin
+	room.transform = xform("ic")
+	_room = room
 	add_child(room)
 	_floor_mat = MapBuilder.mat(Color("c98b52"), 0.7)
 	_wall_mat = MapBuilder.mat(Color("fff4e0"), 0.95)
