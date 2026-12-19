@@ -61,3 +61,9 @@ Ekran görüntüleri her derlemede otomatik alınır: GitHub'da `ekran/main` dal
 ## Haritayı elle değiştirmek
 
 `data/maps/baslangic.json` içindeki her satır bir nesne: `t` türü, `x` ve `z` konumu (metre, ada merkezi 0,0), `rot` dönüş (radyan). Türler: `agac`, `cam`, `ev`, `cicek`, `kaya`, `bank`, `lamba`, `havuz`. Ada yarıçapı 36 metre.
+
+## Google Play
+
+- `export_presets.cfg` içindeki **Google Play** ayarı, Play'e yüklenecek imzalı paketi (AAB, paket adı `com.oyun.adasi`, hedef Android 16 / API 36) üretir. Test APK'sı (`com.berenin.adasi`) ayrı kalır.
+- Derleme bu paketi, GitHub'a şu 3 gizli ayar eklendiyse üretir: `PLAY_KEYSTORE_BASE64`, `PLAY_KEYSTORE_PASSWORD`, `PLAY_KEY_ALIAS`. Paket, derlemenin Artifacts bölümünde `berenin-adasi-google-play` adıyla çıkar.
+- Gizlilik politikası: [docs/gizlilik-politikasi.md](docs/gizlilik-politikasi.md)

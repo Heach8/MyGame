@@ -3,6 +3,8 @@ name: Derleme
 # Her değişiklikte: oyunu Godot ile açıp betik hatası var mı bakar,
 # sonra tablete yüklenebilen bir Android test dosyası (APK) üretir.
 # APK, çalışmanın "Artifacts" bölümünden indirilir.
+# Google Play anahtarı GitHub'a gizli ayar olarak eklendiyse (PLAY_KEYSTORE_BASE64,
+# PLAY_KEYSTORE_PASSWORD, PLAY_KEY_ALIAS) Play'e yüklenecek imzalı paket (AAB) de üretilir.
 
 on:
   push:
@@ -58,6 +60,9 @@ jobs:
           cp android/debug.keystore "$PWD/debug.keystore"
           # Her derlemeye artan sürüm numarası ver (Android güncellemeyi kabul etsin).
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          # Sürüm adı project.godot'tan (ör. 0.9.0)
+          ver=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          sed -i "s/^version\/name=.*/version\/name=\"$ver\"/" export_presets.cfg
           mkdir -p "$HOME/.config/godot"
           printf '%s\n' \
             '[gd_resource type="EditorSettings" format=3]' \
@@ -79,6 +84,35 @@ jobs:
           mkdir -p build
           ./godot --headless --path . --export-debug "Android" build/berenin-adasi.apk 2>&1 | tee export.log
           test -s build/berenin-adasi.apk
+
+      - name: Google Play paketi (AAB) için Android SDK parçalarını kur
+        if: env.HAS_PLAY_KEY == 'true'
+        env:
+          HAS_PLAY_KEY: ${{ secrets.PLAY_KEYSTORE_BASE64 != '' }}
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" > /dev/null
+
+      - name: Google Play paketini (imzalı AAB) oluştur
+        if: env.HAS_PLAY_KEY == 'true'
+        env:
+          HAS_PLAY_KEY: ${{ secrets.PLAY_KEYSTORE_BASE64 != '' }}
+          PLAY_KEYSTORE_BASE64: ${{ secrets.PLAY_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/upload.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.PLAY_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$PLAY_KEYSTORE_BASE64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          ./godot --headless --path . --install-android-build-template --export-release "Google Play" build/berenin-adasi.aab 2>&1 | tee export-play.log
+          rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          test -s build/berenin-adasi.aab
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('build/berenin-adasi.aab') != ''
+        with:
+          name: berenin-adasi-google-play
+          path: build/berenin-adasi.aab
+          retention-days: 90
 
       - name: Ekran görüntüleri al (karakterleri görmek için)
         continue-on-error: true
