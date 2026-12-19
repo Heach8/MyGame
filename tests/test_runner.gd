@@ -7,8 +7,9 @@ const GameSave = preload("res://scripts/game_save.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Rewards = preload("res://scripts/rewards.gd")
 const Plots = preload("res://scripts/plots.gd")
+const Islands = preload("res://scripts/islands.gd")
 
-const EXPECTED_CHECKS := 73
+const EXPECTED_CHECKS := 89
 
 var failures := 0
 var checks := 0
@@ -26,6 +27,7 @@ func _process(_delta: float) -> bool:
 	_test_character()
 	_test_shop()
 	_test_house()
+	_test_islands()
 	_test_plots()
 	_test_save_sanitize()
 	_test_daily()
@@ -140,6 +142,20 @@ func _test_house() -> void:
 	_check(not GameSave.buy_plot(d, "a2") and not GameSave.owns(d, "a2"), "arsa: altın yetmezse alınamaz")
 
 
+func _test_islands() -> void:
+	var lc := Islands.luna_center()
+	_check(Islands.is_on_land(Vector2.ZERO) and Islands.is_on_land(lc), "dünya: iki adanın ortası kara")
+	_check(not Islands.is_on_land(Vector2(0, 200)) and not Islands.is_on_land(Vector2(-150, 0)), "dünya: uzak deniz kara değil")
+	var mid := (Islands.bridge_start() + Islands.bridge_end()) / 2.0
+	_check(Islands.is_on_land(Vector2(mid, 0)) and not Islands.is_on_land(Vector2(mid, 4.0)), "dünya: köprünün üstü yürünür, yanı deniz")
+	_check(Islands.bridge_height(mid) > 1.0 and Islands.bridge_height(Islands.bridge_start()) < 0.1, "dünya: köprü ortada kemerli, uçlarda kıyıyla aynı hizada")
+	var radii := []
+	for i in 72:
+		radii.append(Islands.main_radius(TAU * i / 72.0))
+	_check(radii.max() - radii.min() > 12.0 and radii.min() > 60.0, "dünya: ana ada büyük ve kıyısı girintili çıkıntılı")
+	_check(lc.x - Islands.luna_radius(PI * 1.5) - Islands.main_radius(PI / 2.0) > 15.0, "dünya: iki ada arasında deniz var")
+
+
 func _test_plots() -> void:
 	var all := Plots.all()
 	_check(all.size() >= 10 and Plots.find("a1")["pos"] == Vector3(0, 0, 20), "arsa: en az 10 arsa var, ilk arsa eski yerinde")
@@ -151,11 +167,20 @@ func _test_plots() -> void:
 	_check(not overlap, "arsa: arsalar birbirine girmiyor")
 	var prices := all.map(func(p): return int(p["fiyat"]))
 	_check(prices.min() < prices.max() and prices.min() <= 250, "arsa: fiyatlar yere göre farklı, en ucuzu ulaşılabilir")
-	var sea: int = Plots.price_info(Vector2(0, 47))["fiyat"]
+	var shore := Vector2(0, Islands.main_radius(0.0) - 10.0)
+	var sea: int = Plots.price_info(shore)["fiyat"]
 	var inland: int = Plots.price_info(Vector2(0, 30))["fiyat"]
-	_check(sea > inland and Plots.price_info(Vector2(0, 47))["ozellik"].has("Deniz kenarı"), "arsa: deniz kenarı daha pahalı")
-	var inside_island := all.all(func(p): return Vector2(p["pos"].x, p["pos"].z).length() + 8.5 < Plots.ISLAND_RADIUS)
-	_check(inside_island, "arsa: bütün arsalar adanın içinde")
+	_check(sea > inland and Plots.price_info(shore)["ozellik"].has("Deniz kenarı"), "arsa: deniz kenarı daha pahalı")
+	var inside_island := true
+	for p in all:
+		var xf := Plots.garden_xform(p["id"])
+		for corner in [Vector3(-6, 0, -6), Vector3(6, 0, -6), Vector3(-6, 0, 6), Vector3(6, 0, 6)]:
+			var w: Vector3 = xf * corner
+			if Islands.coast_distance(Vector2(w.x, w.z)) < 1.0:
+				inside_island = false
+	_check(inside_island, "arsa: bütün arsalar adanın içinde, köşeleri denize taşmıyor")
+	var bridge_free := all.all(func(p): return absf(p["pos"].z) > 9.0 or p["pos"].x < 20.0)
+	_check(bridge_free, "arsa: köprüye giden yolda arsa yok")
 	var xf := Plots.garden_xform("a5")
 	var front: Vector3 = xf * Vector3(0, 0, -6)
 	_check(Vector2(front.x, front.z).length() < Vector2(xf.origin.x, xf.origin.z).length(), "arsa: evin kapısı adanın ortasına bakar")
@@ -208,7 +233,7 @@ func _test_game_flow() -> void:
 	main.player.global_position = hn.door_outside() + Vector3(0, 0.2, 0)
 	main._context_actions()
 	main._enter_house()
-	_check(main.inside and main.player.global_position.x > 140.0, "oyun: evin içine girildi")
+	_check(main.inside and main.player.global_position.z < -800.0, "oyun: evin içine girildi")
 	main._open_build("ic")
 	main.build._on_bag_pick("yatak")
 	main.build.tap_local(Vector2(-2.0, -2.0))
@@ -216,21 +241,64 @@ func _test_game_flow() -> void:
 	main.build._on_done()
 	main._exit_house()
 	_check(not main.inside and main.player.global_position.distance_to(hn.door_outside()) < 1.6, "oyun: evden dışarı, kapının önüne çıkıldı")
-	# balon oyunu: oyna, balon patlat, süre bitince altın kazan
+	# lunapark: köprüden geç, oyunları oyna, araçlara bin
+	main._go_to_plot("lunapark")
+	_check(Islands.on_luna(Vector2(main.player.global_position.x, main.player.global_position.z)), "oyun: haritadan lunaparka gidildi")
+	var kinds := {}
+	for spot in main.lunapark.spots():
+		kinds[spot[2]] = true
+		main.player.global_position = spot[0] + Vector3(0, 0.2, 0)
+		main._action_key = "-"
+		var a: Array = main._context_actions()
+		if a.size() != 1 or a[0][0] != spot[3]:
+			kinds[spot[2]] = false
+	_check(kinds.size() == 6 and kinds.values().all(func(v): return v), "oyun: lunaparkta 3 oyun, 2 araç ve görev panosu düğmesi var")
 	var before := int(d["coins"])
 	main._open_balloon()
-	main.balloon._spawn()
-	var b: Dictionary = main.balloon._balloons[0]
+	var g = main.balloon
+	g._spawn()
+	var b: Dictionary = g._targets[0]
 	b["node"].position.y = 2.5
 	b["gold"] = false
-	var cam: Camera3D = main.balloon._cam
-	var ok: bool = main.balloon.try_pop(cam.unproject_position(b["node"].global_position))
-	_check(ok and main.balloon.popped == 1 and main.balloon.score == 1, "oyun: dokunulan balon patlar, puan gelir")
-	_check(not main.balloon.try_pop(Vector2(5, 5)), "oyun: boşluğa dokununca bir şey patlamaz")
-	main.balloon._finish()
+	var cam: Camera3D = g._cam
+	var ok: bool = g.try_hit(cam.unproject_position(b["node"].global_position))
+	_check(ok and g.hits == 1 and g.score == 1 and not main.player.visible, "oyun: dokunulan balon patlar, puan gelir")
+	_check(not g.try_hit(Vector2(5, 5)), "oyun: boşluğa dokununca bir şey patlamaz")
+	g._finish()
 	_check(int(d["coins"]) >= before + 1, "oyun: balon oyunu bitince puan kadar altın verilir")
-	main.balloon.stop()
-	_check(main.player.input_enabled, "oyun: balon oyunundan çıkınca oyun devam eder")
+	g.stop()
+	_check(main.player.input_enabled and main.player.visible, "oyun: balon oyunundan çıkınca oyun devam eder")
+	# köstebek: yukarı çıkmış köstebek vurulur, deliğindeki vurulamaz
+	var mole = main.lunapark.games["kostebek"]
+	main._open_game("kostebek")
+	mole._spawn()
+	mole._spawn()
+	var m0: Dictionary = mole._targets[0]
+	var m1: Dictionary = mole._targets[1]
+	m0["node"].position.y = mole.UP_Y
+	m1["node"].position.y = mole.DOWN_Y
+	var p1: Vector2 = mole._cam.unproject_position(m1["node"].to_global(m1["aim"]))
+	_check(not mole.try_hit(p1), "oyun: delikteki köstebek vurulamaz")
+	var p0: Vector2 = mole._cam.unproject_position(m0["node"].to_global(m0["aim"]))
+	_check(mole.try_hit(p0) and mole.hits == 1, "oyun: çıkan köstebek vurulur")
+	mole.stop()
+	# ördek: yüzen ördek vurulur, oyun bitince altın ve görev ilerler
+	var duck = main.lunapark.games["ordek"]
+	main._open_game("ordek")
+	duck._spawn()
+	var dk: Dictionary = duck._targets[0]
+	dk["node"].position.x = 0.0
+	dk["gold"] = true
+	var c1 := int(d["coins"])
+	_check(duck.try_hit(duck._cam.unproject_position(dk["node"].to_global(dk["aim"]))) and duck.score == 3, "oyun: altın ördek 3 puan")
+	duck._finish()
+	_check(int(d["coins"]) >= c1 + 3, "oyun: ördek oyunu bitince altın verilir")
+	duck.stop()
+	# dönme dolap: binince kamera kabine geçer, inince oyuna dönülür
+	main._start_ride("dolap")
+	_check(main.lunapark.riding == "dolap" and main.lunapark.ride_camera().current and not main.player.input_enabled, "oyun: dönme dolaba binildi")
+	main.lunapark.stop_ride()
+	_check(main.lunapark.riding == "" and main.player.input_enabled and main.rig.camera.current, "oyun: dönme dolaptan inildi")
 	main.queue_free()
 
 
@@ -251,12 +319,15 @@ func _test_tasks() -> void:
 	var events := {}
 	for id in first:
 		events[Rewards.TASKS[id]["olay"]] = true
-	_check(first.size() == 3 and events.size() == 3, "görev: günde farklı 3 görev")
+	var luna := first.filter(func(id): return Rewards.is_luna(id))
+	_check(first.size() == 6 and events.size() == 6 and luna.size() == 3, "görev: günde farklı 6 görev, 3'ü lunaparkta")
 	_check(not first.any(func(id): return Rewards.TASKS[id].get("ev", false)), "görev: ev yokken ev görevi çıkmaz")
 	var e := GameSave.defaults()
 	Rewards.ensure_tasks(e, "2026-12-18")
 	_check(e["tasks"]["list"].map(func(t): return t["id"]) == first, "görev: aynı gün hep aynı görevler")
 	d["tasks"]["list"] = [{"id": "zipla_20", "ilerleme": 0, "bitti": false}]
+	Rewards.ensure_tasks(d, "2026-12-18")
+	_check(d["tasks"]["list"].size() == 4 and d["tasks"]["list"][0]["id"] == "zipla_20", "görev: eski listeye lunapark görevleri eklenir, eskiler kalır")
 	var c0 := int(d["coins"])
 	Rewards.task_event(d, "zipla", 19, "2026-12-18")
 	_check(not d["tasks"]["list"][0]["bitti"] and d["coins"] == c0, "görev: hedefe varmadan ödül yok")

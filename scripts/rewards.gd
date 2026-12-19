@@ -4,15 +4,15 @@ extends RefCounted
 
 ## Art arda gelinen günlere göre hediye (7. günden sonra hep en büyüğü).
 const DAILY := [20, 30, 40, 50, 60, 80, 100]
-const TASKS_PER_DAY := 3
+const TASKS_PER_DAY := 3  # adadaki görevler
+const LUNA_PER_DAY := 3  # lunapark görevleri
 
 ## Görevler: ad, hangi olayla ilerlediği, hedef sayı, ödül. "ev": true olanlar ev kurulunca çıkar.
+## "luna": true olanlar lunapark görevleridir; her gün bunlardan ayrıca 3 tane seçilir.
 const TASKS := {
 	"altin_10": {"ad": "10 altın topla", "olay": "altin", "hedef": 10, "odul": 20},
 	"altin_25": {"ad": "25 altın topla", "olay": "altin", "hedef": 25, "odul": 40},
 	"satin_al": {"ad": "Mağazadan bir eşya al", "olay": "satin_al", "hedef": 1, "odul": 20},
-	"balon_oyna": {"ad": "Balon oyununu oyna", "olay": "balon_oyna", "hedef": 1, "odul": 20},
-	"balon_30": {"ad": "30 balon patlat", "olay": "balon", "hedef": 30, "odul": 30},
 	"zipla_20": {"ad": "20 kere zıpla", "olay": "zipla", "hedef": 20, "odul": 15},
 	"magaza_gez": {"ad": "Bir mağazaya gir", "olay": "magaza", "hedef": 1, "odul": 10},
 	"arsa_al": {"ad": "Haritadan bir arsa satın al", "olay": "arsa_al", "hedef": 1, "odul": 30, "evsiz": true},
@@ -20,6 +20,15 @@ const TASKS := {
 	"yerlestir_2": {"ad": "Evine 2 eşya yerleştir", "olay": "yerlestir", "hedef": 2, "odul": 25, "ev": true},
 	"eve_gir": {"ad": "Evine gir", "olay": "eve_gir", "hedef": 1, "odul": 10, "ev": true},
 	"boya": {"ad": "Evini boya", "olay": "boya", "hedef": 1, "odul": 15, "ev": true},
+	"balon_oyna": {"ad": "Balon Patlat oyna", "olay": "balon_oyna", "hedef": 1, "odul": 20, "luna": true},
+	"balon_30": {"ad": "30 balon patlat", "olay": "balon", "hedef": 30, "odul": 30, "luna": true},
+	"kostebek_oyna": {"ad": "Köstebek Vur oyna", "olay": "kostebek_oyna", "hedef": 1, "odul": 20, "luna": true},
+	"kostebek_20": {"ad": "20 köstebek vur", "olay": "kostebek", "hedef": 20, "odul": 30, "luna": true},
+	"ordek_oyna": {"ad": "Ördek Avı oyna", "olay": "ordek_oyna", "hedef": 1, "odul": 20, "luna": true},
+	"ordek_15": {"ad": "15 ördek vur", "olay": "ordek", "hedef": 15, "odul": 30, "luna": true},
+	"dolap": {"ad": "Dönme dolaba bin", "olay": "dolap", "hedef": 1, "odul": 15, "luna": true},
+	"karinca": {"ad": "Atlıkarıncaya bin", "olay": "karinca", "hedef": 1, "odul": 15, "luna": true},
+	"lunapark": {"ad": "Köprüden lunaparka git", "olay": "lunapark", "hedef": 1, "odul": 10, "luna": true},
 }
 
 
@@ -66,32 +75,51 @@ static func claim_daily(data: Dictionary, day: String) -> int:
 
 # ---------- günlük görevler ----------
 
-## Bugünün görevleri yoksa seçer (her gün aynı gün için hep aynı görevler).
+## Bugünün görevleri yoksa seçer (her gün aynı gün için hep aynı görevler):
+## 3 ada görevi ve 3 lunapark görevi. Eski sürümden kalan listede lunapark görevi yoksa eklenir.
 static func ensure_tasks(data: Dictionary, day: String) -> void:
 	var t: Dictionary = data["tasks"]
 	if t["date"] == day and not t["list"].is_empty():
+		if not t["list"].any(func(x): return is_luna(x["id"])):
+			t["list"].append_array(_pick(_pool(data, true), LUNA_PER_DAY, hash(day + "luna")))
 		return
+	var list := _pick(_pool(data, false), TASKS_PER_DAY, hash(day))
+	list.append_array(_pick(_pool(data, true), LUNA_PER_DAY, hash(day + "luna")))
+	data["tasks"] = {"date": day, "list": list}
+
+
+static func is_luna(id: String) -> bool:
+	return TASKS.has(id) and TASKS[id].get("luna", false)
+
+
+static func _pool(data: Dictionary, luna: bool) -> Array:
 	var built := false
 	for pid in data["plots"]:
 		built = built or bool(data["plots"][pid]["built"])
 	var pool := []
 	for id in TASKS:
+		if is_luna(id) != luna:
+			continue
 		if TASKS[id].get("ev", false) and not built:
 			continue
 		if TASKS[id].get("evsiz", false) and built:
 			continue
 		pool.append(id)
 	pool.sort()
+	return pool
+
+
+static func _pick(pool: Array, count: int, seed_value: int) -> Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(day)
+	rng.seed = seed_value
 	var list := []
-	while list.size() < TASKS_PER_DAY and not pool.is_empty():
+	while list.size() < count and not pool.is_empty():
 		var id: String = pool.pop_at(rng.randi_range(0, pool.size() - 1))
 		# aynı olaydan iki görev olmasın (ör. iki "altın topla")
 		if list.any(func(x): return TASKS[x["id"]]["olay"] == TASKS[id]["olay"]):
 			continue
 		list.append({"id": id, "ilerleme": 0, "bitti": false})
-	data["tasks"] = {"date": day, "list": list}
+	return list
 
 
 ## Bir şey olduğunda çağrılır (altın toplandı, zıplandı...). Biten görevlerin ödülünü verir,
@@ -127,7 +155,7 @@ static func sanitize(raw: Dictionary, out: Dictionary) -> void:
 	if typeof(t) == TYPE_DICTIONARY and is_date(str(t.get("date", ""))) and typeof(t.get("list")) == TYPE_ARRAY:
 		var list := []
 		for item in t["list"]:
-			if typeof(item) == TYPE_DICTIONARY and TASKS.has(str(item.get("id", ""))) and list.size() < TASKS_PER_DAY:
+			if typeof(item) == TYPE_DICTIONARY and TASKS.has(str(item.get("id", ""))) and list.size() < TASKS_PER_DAY + LUNA_PER_DAY:
 				var id := str(item["id"])
 				list.append({"id": id, "ilerleme": clampi(int(item.get("ilerleme", 0)), 0, int(TASKS[id]["hedef"])), "bitti": bool(item.get("bitti", false))})
 		out["tasks"] = {"date": str(t["date"]), "list": list}

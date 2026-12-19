@@ -1,18 +1,18 @@
 extends Node3D
-## Adada parlayan altınlar: oyuncu üstünden geçince toplanır, biraz sonra başka yerde yeniden çıkar.
+## Adalarda parlayan altınlar: oyuncu üstünden geçince toplanır, biraz sonra başka yerde yeniden çıkar.
 ## Mağazalarda harcanan altın buradan kazanılır.
 
 signal collected(amount: int)
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Islands = preload("res://scripts/islands.gd")
 
-const COUNT := 14
+const COUNT := 22
 const VALUE := 5
 const PICK_RADIUS := 1.3
 const RESPAWN_TIME := 12.0
 
 var player: Node3D
-var island_radius := 33.0
 ## Altın çıkmayacak yerler: [Vector2 merkez, yarıçap]
 var blocked: Array = []
 
@@ -51,9 +51,13 @@ func _ready() -> void:
 
 func _place(n: Node3D) -> void:
 	for attempt in 30:
+		# dörtte üçü ana adada, biri lunaparkta
+		var luna := _rng.randf() < 0.25
+		var c := Islands.luna_center() if luna else Islands.MAIN_CENTER
 		var a := _rng.randf() * TAU
-		var d := sqrt(_rng.randf()) * island_radius
-		var p := Vector2(cos(a) * d, sin(a) * d)
+		var edge: float = (Islands.luna_radius(a) if luna else Islands.main_radius(a)) - 4.0
+		var d := sqrt(_rng.randf()) * edge
+		var p := c + Vector2(sin(a), cos(a)) * d
 		var ok := true
 		for b in blocked:
 			if p.distance_to(b[0]) < b[1]:

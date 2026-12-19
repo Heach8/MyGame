@@ -1,6 +1,7 @@
 extends Control
-## Ada haritası: yukarıdan görünüş. Arsalar fiyatlarıyla görünür; birine dokununca bilgisi çıkar,
-## "Satın al" ile alınır, "Oraya git" ile oyuncu arsanın önüne ışınlanır.
+## Dünya haritası: iki ada, köprü ve lunapark yukarıdan. Arsalar fiyatlarıyla görünür; birine dokununca
+## bilgisi çıkar, "Satın al" ile alınır, "Oraya git" ile oyuncu arsanın önüne ışınlanır.
+## "Lunaparka git" oyuncuyu lunaparkın kapısına götürür.
 
 signal bought(pid: String)
 signal go_to(pid: String)
@@ -10,10 +11,11 @@ const Plots = preload("res://scripts/plots.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
+const Islands = preload("res://scripts/islands.gd")
 
 var data: Dictionary
 var player_pos := Vector3.ZERO
-var stand_pos := Vector3.ZERO
+var luna_marks := []  # [dünya konumu, yazı, renk]: lunaparktaki oyunlar ve araçlar
 var selected := ""
 
 var _map: MapView
@@ -65,7 +67,7 @@ func _ready() -> void:
 	_coins = cr.get_node("Sayi")
 	chip.add_child(cr)
 	top.add_child(chip)
-	var legend := UiKit.label("Beyaz arsalar satılık, yeşiller senin. Fiyat yere göre değişir: deniz kenarı ve mağazalara yakın arsalar daha pahalı.", 18, UiKit.INK.lerp(Color.WHITE, 0.3))
+	var legend := UiKit.label("Beyaz arsalar satılık, yeşiller senin. Fiyat yere göre değişir: deniz kenarı, mağazalara ve lunaparka yakın arsalar daha pahalı.", 18, UiKit.INK.lerp(Color.WHITE, 0.3))
 	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(legend)
 	_title = UiKit.label("", 28)
@@ -82,6 +84,11 @@ func _ready() -> void:
 		hide()
 		go_to.emit(selected))
 	side.add_child(_go)
+	var luna := UiKit.button("Lunaparka git", Color("b48cff"), 24, 56)
+	luna.pressed.connect(func():
+		hide()
+		go_to.emit("lunapark"))
+	side.add_child(luna)
 	var close := UiKit.button("Kapat", UiKit.SOFT, 24, 56)
 	close.pressed.connect(func():
 		hide()
@@ -106,7 +113,7 @@ func _on_buy() -> void:
 		_refresh()
 		_info.text = "Artık senin! \"Oraya git\" deyip arsanda \"Ev kur\" düğmesine bas."
 	else:
-		_info.text = "Altının yetmiyor. Altın topla, görevleri yap, balon patlat!"
+		_info.text = "Altının yetmiyor. Altın topla, görevleri yap, lunaparkta oyna!"
 
 
 func _refresh() -> void:
@@ -147,12 +154,28 @@ class MapView:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		resized.connect(queue_redraw)
 
+	## Haritada görünen dünya parçası (x, z): iki ada ve çevresindeki deniz.
+	func _bounds() -> Rect2:
+		var lc := Islands.luna_center()
+		var r := Rect2(-92, -92, lc.x + 50.0 + 92.0, 184)
+		return r
+
 	func _scale() -> float:
-		return minf(size.x, size.y) / 2.0 / (Plots.ISLAND_RADIUS + 6.0)
+		var b := _bounds()
+		return minf(size.x / b.size.x, size.y / b.size.y)
 
 	func _to_screen(w: Vector3) -> Vector2:
 		# kuzey (-z) yukarıda
-		return size / 2.0 + Vector2(w.x, w.z) * _scale()
+		var b := _bounds()
+		var s := _scale()
+		var off := (size - b.size * s) / 2.0
+		return off + (Vector2(w.x, w.z) - b.position) * s
+
+	func _poly(points: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for p in points:
+			out.append(_to_screen(Vector3(p.x, 0, p.y)))
+		return out
 
 	func _gui_input(event: InputEvent) -> void:
 		var pos := Vector2.INF
@@ -174,20 +197,28 @@ class MapView:
 
 	func _draw() -> void:
 		var s := _scale()
-		var c := size / 2.0
-		draw_circle(c, (Plots.ISLAND_RADIUS + 6.0) * s, Color("4cb3e0"))
-		draw_circle(c, (Plots.ISLAND_RADIUS + 3.0) * s, Color("f3dca4"))
-		draw_circle(c, Plots.ISLAND_RADIUS * s, Color("8fd48a"))
-		draw_circle(c, 6.0 * s, Color("e8e2d4"))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("4cb3e0"))
+		for main in [true, false]:
+			draw_colored_polygon(_poly(Islands.outline(main, Islands.BEACH)), Color("f3dca4"))
+			draw_colored_polygon(_poly(Islands.outline(main)), Color("8fd48a") if main else Color("a6dc8c"))
+		# köprü
+		var b0 := _to_screen(Vector3(Islands.bridge_start(), 0, -Islands.BRIDGE_HALF))
+		var b1 := _to_screen(Vector3(Islands.bridge_end(), 0, Islands.BRIDGE_HALF))
+		draw_rect(Rect2(b0, b1 - b0), Color("c98b52"))
+		draw_circle(_to_screen(Vector3.ZERO), 6.0 * s, Color("e8e2d4"))
 		var font := ThemeDB.fallback_font
 		var data: Dictionary = owner_panel.data
 		for id in Catalog.SHOPS:
 			var sp := _to_screen(Vector3(Catalog.SHOPS[id]["x"], 0, Catalog.SHOPS[id]["z"]))
 			draw_rect(Rect2(sp - Vector2(3, 3) * s, Vector2(6, 6) * s), Color(Catalog.SHOPS[id]["tente"]))
-			_text(font, sp + Vector2(0, 5 * s + 14), "Mağaza", 15)
-		var st: Vector2 = _to_screen(owner_panel.stand_pos)
-		draw_circle(st, 2.2 * s, Color("e35d5b"))
-		_text(font, st + Vector2(0, 2.2 * s + 14), "Balon", 15)
+			_text(font, sp + Vector2(0, 3 * s + 16), "Mağaza", 15)
+		var lc := Islands.luna_center()
+		_text(font, _to_screen(Vector3(lc.x, 0, lc.y - Islands.LUNA_BASE - 2.0)), "LUNAPARK", 22)
+		for m in owner_panel.luna_marks:
+			var mp := _to_screen(m[0])
+			draw_circle(mp, 2.6 * s, m[2])
+			draw_arc(mp, 2.6 * s, 0, TAU, 20, Color("1f2a44"), 1.5)
+			_text(font, mp + Vector2(0, 2.6 * s + 14), m[1], 14)
 		for p in Plots.all():
 			var pid: String = p["id"]
 			var owned: bool = data["plots"].has(pid)
