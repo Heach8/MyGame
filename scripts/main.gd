@@ -300,12 +300,12 @@ func _build_ground() -> void:
 	var post := MeshInstance3D.new()
 	post.mesh = MapBuilder.box(Vector3(0.18, 2.6, 0.18))
 	post.material_override = MapBuilder.mat(Color("8a5a3b"))
-	post.position = Vector3(x1 - 3.0, 1.3, 2.6)
+	post.position = Vector3(x1 - 3.0, 1.3, 3.6)
 	add_child(post)
 	var board := MeshInstance3D.new()
 	board.mesh = MapBuilder.box(Vector3(0.12, 0.8, 2.6))
 	board.material_override = MapBuilder.mat(Color("ffcf33"))
-	board.position = Vector3(x1 - 3.0, 2.4, 2.6)
+	board.position = Vector3(x1 - 3.0, 2.4, 3.6)
 	add_child(board)
 	var label := Label3D.new()
 	label.text = "Lunapark >"
@@ -314,7 +314,7 @@ func _build_ground() -> void:
 	label.modulate = Color("1f2a44")
 	label.outline_modulate = Color("ffffff")
 	label.pixel_size = 0.0055
-	label.position = Vector3(x1 - 3.08, 2.4, 2.6)
+	label.position = Vector3(x1 - 3.08, 2.4, 3.6)
 	label.rotation.y = -PI / 2.0
 	add_child(label)
 

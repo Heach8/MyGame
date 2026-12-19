@@ -15,3 +15,4 @@ Thumbs.db
 
 # Karakter üretimi için indirilen MakeHuman verisi
 .cache/
+android/build/
