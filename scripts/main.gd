@@ -20,11 +20,9 @@ const MapPanelScript = preload("res://scripts/map_panel.gd")
 const BuildModeScript = preload("res://scripts/build_mode.gd")
 const Rewards = preload("res://scripts/rewards.gd")
 const RewardsPanelScript = preload("res://scripts/rewards_panel.gd")
-const BalloonGameScript = preload("res://scripts/balloon_game.gd")
+const Islands = preload("res://scripts/islands.gd")
+const LunaparkScript = preload("res://scripts/lunapark.gd")
 
-const BALLOON_STAND := Vector3(0, 0, -15)
-
-const ISLAND_RADIUS := Plots.ISLAND_RADIUS
 const START_MAP := "res://data/maps/baslangic.json"
 
 var player  # oyuncu (player.gd)
@@ -48,7 +46,9 @@ var action_box: HBoxContainer
 var _action_key := ""
 var _build_active := false
 var rewards_panel  # rewards_panel.gd
-var balloon  # balloon_game.gd
+var lunapark  # lunapark.gd
+var balloon  # balloon_game.gd (lunaparkta)
+var _on_luna := false
 var tasks_button: Button
 var _toast_box: VBoxContainer
 
@@ -62,6 +62,8 @@ func _ready() -> void:
 	map_root.name = "Harita"
 	add_child(map_root)
 	MapBuilder.load_map_file(map_root, START_MAP)
+	_clear_map(map_root)
+	_decorate(map_root)
 	save_data = GameSave.load_data()
 	_build_shops(map_root)
 
@@ -94,12 +96,18 @@ func _ready() -> void:
 		houses[pid] = hn
 	house = houses[Plots.ids()[0]]
 
+	lunapark = LunaparkScript.new()
+	var lc := Islands.luna_center()
+	lunapark.position = Vector3(lc.x, 0, lc.y)
+	add_child(lunapark)
+	balloon = lunapark.games["balon"]
+	for id in lunapark.games:
+		lunapark.games[id].finished.connect(_on_game_finished.bind(id))
+		lunapark.games[id].exited.connect(_on_game_exited)
+	lunapark.ride_finished.connect(_on_ride_finished)
+
 	coins = CoinsScript.new()
 	coins.player = player
-	coins.island_radius = ISLAND_RADIUS - 4.0
-	balloon = BalloonGameScript.new()
-	balloon.position = BALLOON_STAND
-	add_child(balloon)
 
 	coins.blocked = _coin_blocked(map_root)
 	coins.collected.connect(_on_coin)
@@ -154,16 +162,14 @@ func _ready() -> void:
 	map_panel = MapPanelScript.new()
 	map_panel.name = "HaritaEkrani"
 	map_panel.data = save_data
-	map_panel.stand_pos = BALLOON_STAND
+	map_panel.luna_marks = _luna_marks()
 	ui.add_child(map_panel)
 	map_panel.hide()
 	map_panel.closed.connect(func(): _set_play(true))
 	map_panel.bought.connect(_on_plot_bought)
 	map_panel.go_to.connect(_go_to_plot)
 
-	balloon.build_ui(ui)
-	balloon.finished.connect(_on_balloon_finished)
-	balloon.exited.connect(func(): _set_play(true))
+	lunapark.build_ui(ui)
 
 	rewards_panel = RewardsPanelScript.new()
 	rewards_panel.name = "OdulEkrani"
@@ -281,36 +287,74 @@ func _build_environment() -> void:
 
 
 func _build_ground() -> void:
-	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(1400, 1400)
-	water.mesh = plane
-	water.material_override = MapBuilder.mat(Color("37a6d8"), 0.15)
-	water.position.y = -0.45
-	add_child(water)
+	Islands.build(self)
+	# meydandan köprüye giden taş yol ve "Lunapark" tabelası
+	var stone := MapBuilder.mat(Color("e8dcc4"))
+	var x0 := 9.0
+	var x1 := Islands.bridge_start() + 0.5
+	var road := MeshInstance3D.new()
+	road.mesh = MapBuilder.box(Vector3(x1 - x0, 0.04, 3.6))
+	road.material_override = stone
+	road.position = Vector3((x0 + x1) / 2.0, 0.02, 0)
+	add_child(road)
+	var post := MeshInstance3D.new()
+	post.mesh = MapBuilder.box(Vector3(0.18, 2.6, 0.18))
+	post.material_override = MapBuilder.mat(Color("8a5a3b"))
+	post.position = Vector3(x1 - 3.0, 1.3, 2.6)
+	add_child(post)
+	var board := MeshInstance3D.new()
+	board.mesh = MapBuilder.box(Vector3(0.12, 0.8, 2.6))
+	board.material_override = MapBuilder.mat(Color("ffcf33"))
+	board.position = Vector3(x1 - 3.0, 2.4, 2.6)
+	add_child(board)
+	var label := Label3D.new()
+	label.text = "Lunapark >"
+	label.font_size = 72
+	label.outline_size = 10
+	label.modulate = Color("1f2a44")
+	label.outline_modulate = Color("ffffff")
+	label.pixel_size = 0.0055
+	label.position = Vector3(x1 - 3.08, 2.4, 2.6)
+	label.rotation.y = -PI / 2.0
+	add_child(label)
 
-	var sand := MeshInstance3D.new()
-	sand.mesh = MapBuilder.cyl(ISLAND_RADIUS + 3.0, ISLAND_RADIUS + 5.0, 0.8, 72)
-	sand.material_override = MapBuilder.mat(Color("f3dca4"))
-	sand.position.y = -0.47
-	add_child(sand)
 
-	var grass := MeshInstance3D.new()
-	grass.mesh = MapBuilder.cyl(ISLAND_RADIUS, ISLAND_RADIUS + 0.8, 0.6, 72)
-	grass.material_override = MapBuilder.mat(Color("6cc26a"), 0.95)
-	grass.position.y = -0.3
-	add_child(grass)
+## Harita dosyasındaki nesnelerden arsaların, köprü yolunun ve kıyının üstüne düşenleri kaldırır.
+func _clear_map(map_root: Node3D) -> void:
+	for n in map_root.get_children():
+		var p := Vector2(n.position.x, n.position.z)
+		if _decor_blocked(p) or Islands.coast_distance(p) < 3.0:
+			map_root.remove_child(n)
+			n.free()
 
-	var ground := StaticBody3D.new()
-	ground.name = "Zemin"
-	var shape := CollisionShape3D.new()
-	var cyl_shape := CylinderShape3D.new()
-	cyl_shape.radius = ISLAND_RADIUS + 3.0
-	cyl_shape.height = 0.6
-	shape.shape = cyl_shape
-	shape.position.y = -0.3
-	ground.add_child(shape)
-	add_child(ground)
+
+func _decor_blocked(p: Vector2) -> bool:
+	for pl in Plots.all():
+		if p.distance_to(Vector2(pl["pos"].x, pl["pos"].z)) < 10.0:
+			return true
+	for id in Catalog.SHOPS:
+		if p.distance_to(Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"])) < 6.0:
+			return true
+	return p.x > 8.0 and absf(p.y) < 4.5
+
+
+## Ana adanın kıyısına ve arsaların arasına ağaç, çam, kaya ve çiçek diker (her açılışta aynı).
+func _decorate(map_root: Node3D) -> void:
+	var kinds := ["agac", "cam", "agac", "kaya", "cicek", "cam"]
+	for i in 90:
+		var a := TAU * i / 90.0
+		for ring in 2:
+			var h := MapBuilder.hash01(float(i), float(ring), 3)
+			if ring == 1 and h < 0.45:
+				continue
+			var r := Islands.main_radius(a) - (4.5 + h * 2.5 if ring == 0 else 30.0 + h * 6.0)
+			var p := Vector2(sin(a), cos(a)) * r
+			if _decor_blocked(p) or p.length() < 34.0 and ring == 1:
+				continue
+			var kind: String = kinds[int(h * 97.0) % kinds.size()]
+			var node := MapBuilder.make(kind, p.x, p.y)
+			node.rotation.y = h * TAU
+			map_root.add_child(node)
 
 
 func _make_hud() -> Control:
@@ -397,8 +441,7 @@ func _coin_blocked(map_root: Node3D) -> Array:
 		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
 	for p in Plots.all():
 		out.append([Vector2(p["pos"].x, p["pos"].z), 8.6])
-	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z), 3.0])
-	out.append([Vector2(BALLOON_STAND.x, BALLOON_STAND.z - 5.5), 4.5])
+	out.append_array(lunapark.blocked_areas())
 	return out
 
 
@@ -440,6 +483,10 @@ func _process(_delta: float) -> void:
 	_toast_box.position = Vector2((vp.x - _toast_box.size.x) / 2.0, 90.0)
 	if not player.input_enabled:
 		return
+	var on_luna := Islands.on_luna(_flat(player.global_position))
+	if on_luna and not _on_luna:
+		_event("lunapark")
+	_on_luna = on_luna
 	var actions := _context_actions()
 	var key := ",".join(actions.map(func(a): return a[0]))
 	if key == _action_key:
@@ -460,8 +507,15 @@ func _context_actions() -> Array:
 	if inside:
 		return [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
 	var p: Vector3 = player.global_position
-	if Vector2(p.x, p.z).distance_to(_flat(balloon.front())) < 2.6:
-		return [["Balon oyunu", _open_balloon, UiKit.SUN]]
+	for spot in lunapark.spots():
+		if Vector2(p.x, p.z).distance_to(_flat(spot[0])) < 2.6:
+			match spot[1]:
+				"oyun":
+					return [[spot[3], _open_game.bind(spot[2]), UiKit.SUN]]
+				"bin":
+					return [[spot[3], _start_ride.bind(spot[2]), UiKit.SUN]]
+				_:
+					return [[spot[3], _open_tasks, Color("b48cff")]]
 	for id in Catalog.SHOPS:
 		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
 			return [["Mağazaya gir", _open_shop.bind(id), UiKit.SUN]]
@@ -583,19 +637,61 @@ func _event(kind: String, amount: int = 1) -> void:
 func _update_tasks_button() -> void:
 	if tasks_button != null:
 		tasks_button.text = "Görevler %d/%d" % [Rewards.tasks_done_count(save_data), save_data["tasks"]["list"].size()]
+	if lunapark != null:
+		var lines := []
+		for t in save_data["tasks"]["list"]:
+			if Rewards.is_luna(t["id"]):
+				var def: Dictionary = Rewards.TASKS[t["id"]]
+				lines.append("%s  %s" % [def["ad"], "Bitti!" if t["bitti"] else "%d/%d  (+%d)" % [int(t["ilerleme"]), int(def["hedef"]), int(def["odul"])]])
+		lunapark.update_board(lines)
 
 
 func _open_balloon() -> void:
+	_open_game("balon")
+
+
+## Lunapark oyunlarından birini başlatır ("balon", "kostebek", "ordek").
+func _open_game(id: String) -> void:
 	_set_play(false)
-	balloon.start()
+	player.visible = false
+	lunapark.games[id].start()
 
 
-func _on_balloon_finished(popped: int, earned: int) -> void:
+func _on_game_finished(hits: int, earned: int, id: String) -> void:
 	GameSave.add_coins(save_data, earned)
-	_event("balon_oyna")
-	if popped > 0:
-		_event("balon", popped)
+	_event(id + "_oyna")
+	if hits > 0:
+		_event(id, hits)
 	_update_coins()
+
+
+func _on_game_exited() -> void:
+	player.visible = true
+	_set_play(true)
+
+
+## Dönme dolaba ya da atlıkarıncaya biner.
+func _start_ride(kind: String) -> void:
+	_set_play(false)
+	player.visible = false
+	lunapark.start_ride(kind)
+	_event(kind)
+
+
+func _on_ride_finished(_kind: String) -> void:
+	player.visible = true
+	_set_play(true)
+
+
+## Harita için lunapark işaretleri: [dünya konumu, yazı, renk]
+func _luna_marks() -> Array:
+	var names := {"balon": "Balon", "kostebek": "Köstebek", "ordek": "Ördek"}
+	var out := []
+	for id in lunapark.games:
+		out.append([lunapark.games[id].global_position, names[id], Color("ff8c42")])
+	out.append([lunapark.to_global(lunapark.WHEEL_POS), "Dönme dolap", Color("e35d5b")])
+	out.append([lunapark.to_global(lunapark.CAROUSEL_POS), "Atlıkarınca", Color("b48cff")])
+	return out
 
 
 ## Ekranın üst ortasında birkaç saniye görünen bildirim.
@@ -631,6 +727,12 @@ func _go_to_plot(pid: String) -> void:
 	if inside:
 		inside = false
 		player.limit_rect = Rect2()
+	if pid == "lunapark":
+		var gate: Vector3 = lunapark.to_global(Vector3(lunapark.gate_x - 3.0, 0.3, 0))
+		player.teleport(gate, PI / 2.0)
+		rig.snap(-PI / 2.0, 12.0, 0.45)
+		_set_play(true)
+		return
 	var hn = houses[pid]
 	house = hn
 	player.teleport(hn.xform("dis") * Vector3(0, 0.3, -7.5), hn.outside_yaw() + PI)

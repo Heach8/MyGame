@@ -4,6 +4,7 @@ extends SceneTree
 ## 1) avatar ekranı açıkken karakterin yakın görüntüsü, 2) oyun görünümü.
 
 const GameSave = preload("res://scripts/game_save.gd")
+const Islands = preload("res://scripts/islands.gd")
 
 var _frame := 0
 var _main
@@ -90,17 +91,17 @@ func _process(_delta: float) -> bool:
 	elif _frame == 640:
 		for i in 6:
 			_main.balloon._spawn()
-		for i in _main.balloon._balloons.size():
-			var b: Dictionary = _main.balloon._balloons[i]
+		for i in _main.balloon._targets.size():
+			var b: Dictionary = _main.balloon._targets[i]
 			b["node"].position.y = 1.2 + i * 0.6
-		_main.balloon._balloons[0]["gold"] = true
+		_main.balloon._targets[0]["gold"] = true
 	elif _frame == 650:
-		var b: Dictionary = _main.balloon._balloons[1]
-		_main.balloon.try_pop(_main.balloon._cam.unproject_position(b["node"].global_position))
+		var b: Dictionary = _main.balloon._targets[1]
+		_main.balloon.try_hit(_main.balloon._cam.unproject_position(b["node"].global_position))
 	elif _frame == 656:
 		_save("10_balon.png")
 		_main.balloon.score = 23
-		_main.balloon.popped = 19
+		_main.balloon.hits = 19
 		_main.balloon._finish()
 	elif _frame == 670:
 		_save("11_balon_son.png")
@@ -112,6 +113,51 @@ func _process(_delta: float) -> bool:
 		_main._go_to_plot("a3")
 	elif _frame == 760:
 		_save("13_satilik_arsa.png")
+		var head := Islands.bridge_start() - 14.0
+		_main.player.teleport(Vector3(head, 0.3, 1.5), PI / 2.0)
+		_main.rig.snap(-PI / 2.0 + 0.25, 16.0, 0.32)
+	elif _frame == 830:
+		_save("14_kopru.png")
+		_main._go_to_plot("lunapark")
+		var lc := Islands.luna_center()
+		_main.player.teleport(Vector3(lc.x - 16.0, 0.3, 4.0), PI / 2.0)
+		_main.rig.snap(-PI / 2.0 - 0.3, 20.0, 0.42)
+	elif _frame == 900:
+		_save("15_lunapark.png")
+		_main._open_game("kostebek")
+	elif _frame == 920:
+		var g = _main.lunapark.games["kostebek"]
+		for i in 4:
+			g._spawn()
+		g._targets[0]["gold"] = true
+		g._targets[0]["node"].queue_free()
+		g._targets[0]["node"] = g._make_mole(true)
+		g.add_child(g._targets[0]["node"])
+		g._targets[0]["node"].position = Vector3(g.HOLES[g._targets[0]["hole"]].x, g.UP_Y, g.HOLES[g._targets[0]["hole"]].y)
+		for t in g._targets:
+			t["stay"] = 9.0
+	elif _frame == 960:
+		_save("16_kostebek.png")
+		_main.lunapark.games["kostebek"].stop()
+		_main._open_game("ordek")
+	elif _frame == 1040:
+		_save("17_ordek.png")
+		_main.lunapark.games["ordek"].stop()
+		_main._start_ride("dolap")
+	elif _frame == 1110:
+		_save("18_dolap.png")
+		_main.lunapark.stop_ride()
+		_main._start_ride("karinca")
+	elif _frame == 1150:
+		_save("19_atlikarinca.png")
+		_main.lunapark.stop_ride()
+		_main._open_tasks()
+	elif _frame == 1170:
+		_save("20_gorevler.png")
+		_main.rewards_panel._close()
+		_main._open_map("")
+	elif _frame == 1190:
+		_save("21_dunya_haritasi.png")
 		quit(0)
 	return false
 

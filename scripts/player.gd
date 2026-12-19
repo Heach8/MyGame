@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Hareket kameranın baktığı yöne göredir.
 
 const AvatarScript = preload("res://scripts/avatar.gd")
+const Islands = preload("res://scripts/islands.gd")
 
 signal jumped
 
@@ -10,14 +11,13 @@ const WALK_SPEED := 5.2
 const RUN_SPEED := 8.5
 const JUMP_SPEED := 7.2
 const GRAVITY := 20.0
-const ISLAND_LIMIT := 57.0
 
 var look: Dictionary = {}
 var camera_rig  # camera_rig.gd; yaw değerini okuruz
 var joystick_vector := Vector2.ZERO  # dokunmatik joystick, -1..1 (y aşağı = geri)
 var jump_requested := false
 var input_enabled := true  # avatar ekranı açıkken kapalı
-## Evin içindeyken oyuncu bu dikdörtgenin (dünya x/z) dışına çıkamaz; boşsa ada sınırı geçerlidir.
+## Evin içindeyken oyuncu bu dikdörtgenin (dünya x/z) dışına çıkamaz; boşsa adalar ve köprü dışına (denize) çıkamaz.
 var limit_rect := Rect2()
 var respawn_point := Vector3(0, 1, 2)
 
@@ -74,17 +74,21 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	jump_requested = false
 
+	var before := position
 	move_and_slide()
 
 	if limit_rect.has_area():
 		position.x = clampf(position.x, limit_rect.position.x, limit_rect.end.x)
 		position.z = clampf(position.z, limit_rect.position.y, limit_rect.end.y)
-	else:
-		var flat := Vector2(position.x, position.z)
-		if flat.length() > ISLAND_LIMIT:
-			flat = flat.normalized() * ISLAND_LIMIT
-			position.x = flat.x
-			position.z = flat.y
+	elif not Islands.is_on_land(Vector2(position.x, position.z)):
+		# denize girmesin: önce tek eksende kaymayı dene (kıyı boyunca yürüyebilsin)
+		if Islands.is_on_land(Vector2(position.x, before.z)):
+			position.z = before.z
+		elif Islands.is_on_land(Vector2(before.x, position.z)):
+			position.x = before.x
+		else:
+			position.x = before.x
+			position.z = before.z
 	if position.y < -5.0:
 		position = respawn_point
 		velocity = Vector3.ZERO

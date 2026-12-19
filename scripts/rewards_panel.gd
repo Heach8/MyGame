@@ -1,6 +1,6 @@
 extends Control
 ## Ortada açılan küçük pencere: günlük hediye ya da günün görevleri.
-## mode "hediye": 7 günlük şerit ve "Aç!" düğmesi. mode "gorev": üç görev ve ilerlemeleri.
+## Hediye: 7 günlük şerit ve "Aç!" düğmesi. Görevler: ada ve lunapark görevleri, iki sütunda.
 
 signal closed
 
@@ -82,45 +82,59 @@ func open_tasks() -> void:
 	_clear()
 	Rewards.ensure_tasks(data, day)
 	_box.add_child(_center(UiKit.label("Bugünün görevleri", 34)))
-	_box.add_child(_center(UiKit.label("Her gün yeni görevler gelir", 20, UiKit.INK.lerp(Color.WHITE, 0.35))))
-	for t in data["tasks"]["list"]:
-		var def: Dictionary = Rewards.TASKS[t["id"]]
-		var card := PanelContainer.new()
-		var st := UiKit.chip_style(UiKit.GREEN.lerp(Color.WHITE, 0.55) if t["bitti"] else Color.WHITE, 18)
-		st.content_margin_top = 10
-		st.content_margin_bottom = 10
-		card.add_theme_stylebox_override("panel", st)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		card.add_child(row)
-		var left := VBoxContainer.new()
-		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		left.add_child(UiKit.label(def["ad"], 24))
-		var bar := ProgressBar.new()
-		bar.max_value = int(def["hedef"])
-		bar.value = int(t["ilerleme"])
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 16)
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = UiKit.SOFT
-		bg.set_corner_radius_all(8)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = UiKit.GREEN
-		fill.set_corner_radius_all(8)
-		bar.add_theme_stylebox_override("background", bg)
-		bar.add_theme_stylebox_override("fill", fill)
-		left.add_child(bar)
-		row.add_child(left)
-		var right := VBoxContainer.new()
-		right.alignment = BoxContainer.ALIGNMENT_CENTER
-		right.add_child(UiKit.label("Bitti!" if t["bitti"] else "%d/%d" % [int(t["ilerleme"]), int(def["hedef"])], 22, Color("2f8f5b") if t["bitti"] else UiKit.INK))
-		right.add_child(UiKit.coin_row(int(def["odul"]), 22))
-		row.add_child(right)
-		_box.add_child(card)
+	_box.add_child(_center(UiKit.label("Her gün yeni görevler gelir: 3 adada, 3 lunaparkta", 20, UiKit.INK.lerp(Color.WHITE, 0.35))))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	_box.add_child(cols)
+	for luna in [false, true]:
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 470
+		col.add_theme_constant_override("separation", 10)
+		cols.add_child(col)
+		col.add_child(UiKit.label("Lunapark görevleri" if luna else "Ada görevleri", 26, Color("8c6bd1") if luna else Color("2f8f5b")))
+		for t in data["tasks"]["list"]:
+			if Rewards.is_luna(t["id"]) == luna:
+				col.add_child(_task_card(t))
 	var close := UiKit.button("Kapat", UiKit.SUN, 26, 60)
 	close.pressed.connect(_close)
 	_box.add_child(close)
 	show()
+
+
+func _task_card(t: Dictionary) -> Control:
+	var def: Dictionary = Rewards.TASKS[t["id"]]
+	var card := PanelContainer.new()
+	var st := UiKit.chip_style(UiKit.GREEN.lerp(Color.WHITE, 0.55) if t["bitti"] else Color.WHITE, 18)
+	st.content_margin_top = 10
+	st.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", st)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(UiKit.label(def["ad"], 24))
+	var bar := ProgressBar.new()
+	bar.max_value = int(def["hedef"])
+	bar.value = int(t["ilerleme"])
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 16)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = UiKit.SOFT
+	bg.set_corner_radius_all(8)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UiKit.GREEN
+	fill.set_corner_radius_all(8)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	left.add_child(bar)
+	row.add_child(left)
+	var right := VBoxContainer.new()
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	right.add_child(UiKit.label("Bitti!" if t["bitti"] else "%d/%d" % [int(t["ilerleme"]), int(def["hedef"])], 22, Color("2f8f5b") if t["bitti"] else UiKit.INK))
+	right.add_child(UiKit.coin_row(int(def["odul"]), 22))
+	row.add_child(right)
+	return card
 
 
 func _close() -> void:
