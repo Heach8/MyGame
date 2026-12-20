@@ -1,8 +1,10 @@
 extends Node3D
 ## Lunapark oyunlarının ortak kısmı: stand, oyun kamerası, süre, puan, ekran ve "dokun-vur".
 ## Her oyun (balon, köstebek, ördek) bu betiği genişletir; standını, hedeflerini ve hareketlerini kendisi kurar.
-## Hedef: {"node": Node3D, "gold": bool, "r": dokunma yarıçapı (metre), "aim": hedefin ortası (yerel)}.
+## Hedef: {"node": Node3D, "gold": bool, "bad": bool, "r": dokunma yarıçapı (metre), "aim": hedefin ortası (yerel)}.
 ## Normal hedef 1, altın hedef 3 puan; puan kadar altın kazanılır (en çok max_earn).
+## "Yasak" hedef (bad) vurulursa 3 puan gider. Boşa dokunmak "Iska!" der ve kısa bir süre
+## yeni atış yapılamaz: ekrana rastgele hızlı dokunarak puan toplanamaz.
 
 signal finished(hits: int, earned: int)  # oyun bitince (ödül main.gd'de verilir)
 signal exited
@@ -11,6 +13,8 @@ const MapBuilder = preload("res://scripts/map_builder.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
 
 const COLORS := ["ff5c5c", "5bb3ff", "6ad08a", "b48cff", "ff8c42", "ff7aa8", "3fa7d6"]
+const BAD_POINTS := 3
+const MISS_COOLDOWN := 0.45
 
 ## Oyunun kimliği ("balon", "kostebek", "ordek"): görev olayları ve düğmeler için.
 var game_id := ""
@@ -39,6 +43,8 @@ var _end: PanelContainer
 var _end_label: Label
 var _roof: Node3D  # oyun sırasında görüşü kapatmasın diye gizlenen kısımlar
 var _top: HBoxContainer
+var _miss_label: Label
+var _cooldown := 0.0
 
 
 func _ready() -> void:
@@ -89,8 +95,17 @@ func build_ui(parent: Node) -> void:
 	hint_label.position = Vector2(24, 86)
 	_ui.add_child(hint_label)
 
+	_miss_label = UiKit.label("Iska!", 40, Color("ffd23f"))
+	_miss_label.add_theme_color_override("font_outline_color", UiKit.INK)
+	_miss_label.add_theme_constant_override("outline_size", 10)
+	_miss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_miss_label.hide()
+	_ui.add_child(_miss_label)
+
+	# Ekranı kaplayan bu kutu dokunuşu almamalı: yoksa üstteki "Çık" düğmesine dokunuş ulaşmaz.
 	var center := CenterContainer.new()
 	center.name = "Orta"
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(center)
 	_end = PanelContainer.new()
 	_end.add_theme_stylebox_override("panel", UiKit.panel_style(UiKit.PAPER, 26, 26))
@@ -128,6 +143,8 @@ func start() -> void:
 	hits = 0
 	_time_left = duration
 	_spawn_t = 0.0
+	_cooldown = 0.0
+	_miss_label.hide()
 	_cam.make_current()
 	_roof.hide()
 	_ui.show()
@@ -153,6 +170,10 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	_fit_ui()
+	if _cooldown > 0.0:
+		_cooldown -= delta
+		if _cooldown <= 0.0:
+			_miss_label.hide()
 	if _time_left > 0.0:
 		_time_left -= delta
 		_spawn_t -= delta
@@ -171,8 +192,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var touch := event as InputEventScreenTouch
 	if touch != null and touch.pressed:
-		if try_hit(touch.position):
-			get_viewport().set_input_as_handled()
+		tap(touch.position)
+		get_viewport().set_input_as_handled()
+
+
+## Oyuncunun dokunuşu: hedefe denk gelirse vurur, gelmezse "Iska!" ve kısa bekleme.
+## Bekleme sırasında dokunuş sayılmaz. Vurduysa true.
+func tap(screen: Vector2) -> bool:
+	if _cooldown > 0.0:
+		return false
+	if try_hit(screen):
+		return true
+	_cooldown = MISS_COOLDOWN
+	_miss_label.text = "Iska!"
+	_miss_label.position = screen + Vector2(-40, -70)
+	_miss_label.show()
+	return false
 
 
 ## Ekrandaki noktadaki hedefi vurur (en öndeki). Vurduysa true.
@@ -196,9 +231,15 @@ func try_hit(screen: Vector2) -> bool:
 	if best == null:
 		return false
 	_targets.erase(best)
+	var n: Node3D = best["node"]
+	if best.get("bad", false):
+		score = maxi(0, score - BAD_POINTS)
+		_popup(n.position + best.get("aim", Vector3.ZERO), false, "-%d" % BAD_POINTS, Color("ff5c5c"))
+		_on_bad_hit(best)
+		_update_labels()
+		return true
 	hits += 1
 	score += 3 if best["gold"] else 1
-	var n: Node3D = best["node"]
 	_popup(n.position + best.get("aim", Vector3.ZERO), best["gold"])
 	_on_hit(best)
 	_update_labels()
@@ -213,12 +254,12 @@ func _finish() -> void:
 	finished.emit(hits, earned)
 
 
-func _popup(at: Vector3, gold: bool) -> void:
+func _popup(at: Vector3, gold: bool, text := "", color := Color.WHITE) -> void:
 	var l := Label3D.new()
-	l.text = "+3" if gold else "+1"
+	l.text = text if text != "" else ("+3" if gold else "+1")
 	l.font_size = 80
 	l.outline_size = 12
-	l.modulate = Color("ffcf33") if gold else Color.WHITE
+	l.modulate = Color("ffcf33") if gold else color
 	l.outline_modulate = Color("1f2a44")
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.pixel_size = 0.006
@@ -332,3 +373,18 @@ func _on_start() -> void:
 ## Vurulan hedef listeden çıkarıldıktan sonra çağrılır; düğümü kaldırmak oyunun işidir.
 func _on_hit(t: Dictionary) -> void:
 	t["node"].queue_free()
+
+
+## Yasak hedef vurulunca (puan zaten düşüldü): sallanıp kaybolur.
+func _on_bad_hit(t: Dictionary) -> void:
+	var n: Node3D = t["node"]
+	var tw := create_tween()
+	tw.tween_property(n, "rotation:z", 0.4, 0.06)
+	tw.tween_property(n, "rotation:z", -0.4, 0.08)
+	tw.tween_property(n, "scale", Vector3.ONE * 0.05, 0.18)
+	tw.tween_callback(n.queue_free)
+
+
+## Oyunun ne kadar ilerlediği (0 başta, 1 sonda): hız ve sıklık buna göre artar.
+func progress() -> float:
+	return clampf(1.0 - _time_left / duration, 0.0, 1.0)

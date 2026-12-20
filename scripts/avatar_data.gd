@@ -14,6 +14,8 @@ const OPTIONS := {
 	"body": ["#ff7aa8", "#5bb3ff", "#ffc23d", "#6ad08a", "#b48cff", "#ff8c42", "#ffffff", "#2f3b5c"],
 	"pants": ["#34426b", "#2a2a35", "#8a5a3b", "#e35d5b", "#6ad08a"],
 	"accessory": ["yok", "gozluk", "sapka", "fiyonk"],
+	"ust": ["tisort", "uzunkol", "kolsuz"],
+	"alt": ["pantolon", "sort", "etek", "elbise"],
 }
 
 ## Bu alanlarda listedeki renklerin yanında paletten seçilen her renk de geçerlidir.
@@ -30,6 +32,13 @@ const LABELS := {
 	"gozluk": "Gözlük",
 	"sapka": "Şapka",
 	"fiyonk": "Fiyonk",
+	"tisort": "Tişört",
+	"uzunkol": "Uzun kollu",
+	"kolsuz": "Kolsuz",
+	"pantolon": "Pantolon",
+	"sort": "Şort",
+	"etek": "Etek",
+	"elbise": "Elbise",
 }
 
 
@@ -44,6 +53,8 @@ static func defaults() -> Dictionary:
 		"body": "#ff7aa8",
 		"pants": "#34426b",
 		"accessory": "yok",
+		"ust": "tisort",
+		"alt": "pantolon",
 	}
 
 

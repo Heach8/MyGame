@@ -9,7 +9,7 @@ const Rewards = preload("res://scripts/rewards.gd")
 const Plots = preload("res://scripts/plots.gd")
 const Islands = preload("res://scripts/islands.gd")
 
-const EXPECTED_CHECKS := 89
+const EXPECTED_CHECKS := 99
 
 var failures := 0
 var checks := 0
@@ -83,12 +83,20 @@ func _test_character() -> void:
 	root.add_child(a)
 	a.setup({"beden": "erkek", "hair_style": "topuz"})
 	_check(a.skeleton != null and a.skeleton.get_bone_count() >= 60, "karakter: iskelet yüklendi")
-	var needed := ["ten", "gozler", "tisort", "pantolon", "ayakkabi", "kirpik", "sac_kisa", "sac_uzun", "sac_atkuyrugu", "sac_topuz"]
+	var needed := ["ten", "ten_kol", "ten_bacak", "gozler", "tisort", "uzunkol", "kolsuz", "pantolon", "sort", "etek", "elbise_etek", "ayakkabi", "kirpik", "sac_kisa", "sac_uzun", "sac_atkuyrugu", "sac_topuz"]
 	var missing := needed.filter(func(n): return not a._meshes.has(n))
 	_check(missing.is_empty(), "karakter: bütün parçalar var %s" % [missing])
 	_check(a._meshes["sac_topuz"].visible and not a._meshes["sac_uzun"].visible, "karakter: yalnız seçilen saç görünür")
 	var ten: MeshInstance3D = a._meshes["ten"]
 	_check(ten.get_blend_shape_value(1) == 1.0 and ten.get_blend_shape_value(0) == 0.0, "karakter: erkek görünümü uygulandı")
+	var vis := func(n): return a._meshes[n].visible
+	_check(vis.call("tisort") and vis.call("pantolon") and not vis.call("etek") and not vis.call("ten_bacak") and not vis.call("ten_kol"), "kıyafet: varsayılan tişört ve pantolon")
+	a.apply_look({"ust": "kolsuz", "alt": "elbise", "body": "#b48cff"})
+	_check(vis.call("kolsuz") and not vis.call("tisort") and vis.call("elbise_etek") and vis.call("ten_kol") and vis.call("ten_bacak") and not vis.call("pantolon"), "kıyafet: kolsuz elbisede kollar ve bacaklar görünür")
+	_check(a._meshes["elbise_etek"].material_override == a.body_mat and a._meshes["sort"].material_override == a.body_mat, "kıyafet: elbise üst rengiyle aynı")
+	a.apply_look({"ust": "uzunkol", "alt": "etek"})
+	_check(vis.call("uzunkol") and vis.call("etek") and vis.call("sort") and a._meshes["etek"].material_override == a.pants_mat and not vis.call("ten_kol"), "kıyafet: uzun kollu ve etek")
+	_check(AvatarData.sanitize({"ust": "pelerin", "alt": "etek"})["ust"] == "tisort" and AvatarData.sanitize({"alt": "etek"})["alt"] == "etek", "kıyafet: bilinmeyen giysi tişörte döner")
 	var hip_y: float = a.skeleton.get_bone_global_pose(a.skeleton.find_bone("upperleg01_L")).origin.y
 	a.animate(4.0, 0.25, false)
 	a.animate(4.0, 0.25, false)
@@ -260,10 +268,41 @@ func _test_game_flow() -> void:
 	var b: Dictionary = g._targets[0]
 	b["node"].position.y = 2.5
 	b["gold"] = false
+	b["bad"] = false
 	var cam: Camera3D = g._cam
 	var ok: bool = g.try_hit(cam.unproject_position(b["node"].global_position))
 	_check(ok and g.hits == 1 and g.score == 1 and not main.player.visible, "oyun: dokunulan balon patlar, puan gelir")
 	_check(not g.try_hit(Vector2(5, 5)), "oyun: boşluğa dokununca bir şey patlamaz")
+	# yasak hedef: gri buluta dokunmak 3 puan götürür (puan eksiye düşmez)
+	g.score = 5
+	g._spawn_cloud(0.0)
+	var cl: Dictionary = g._targets[-1]
+	cl["node"].position = Vector3(0, 2.5, -5.0)
+	g.tap(cam.unproject_position(cl["node"].global_position))
+	_check(g.score == 2 and g.hits == 1, "oyun: gri buluta dokununca 3 puan gider")
+	# ıska: boşa dokununca kısa süre atış yapılamaz
+	g._spawn()
+	var b2: Dictionary = g._targets[-1]
+	b2["bad"] = false
+	b2["node"].position = Vector3(1.0, 2.5, -5.0)
+	g.tap(Vector2(5, 5))
+	var blocked: bool = not g.tap(cam.unproject_position(b2["node"].global_position))
+	g._cooldown = 0.0
+	_check(blocked and g.tap(cam.unproject_position(b2["node"].global_position)), "oyun: ıskadan sonra kısa bekleme var, sonra vurulur")
+	# "Çık" düğmesi: oyun ekranındaki gerçek bir dokunuşla oyundan çıkılır
+	g._fit_ui()
+	var quit: Button = g._top.get_child(2)
+	var at: Vector2 = quit.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+	_check(not g.playing and main.player.input_enabled, "oyun: üstteki Çık düğmesine basınca oyundan çıkılır")
+	main._open_balloon()
+	g.score = 1
 	g._finish()
 	_check(int(d["coins"]) >= before + 1, "oyun: balon oyunu bitince puan kadar altın verilir")
 	g.stop()
@@ -275,6 +314,8 @@ func _test_game_flow() -> void:
 	mole._spawn()
 	var m0: Dictionary = mole._targets[0]
 	var m1: Dictionary = mole._targets[1]
+	m0["bad"] = false
+	m1["bad"] = false
 	m0["node"].position.y = mole.UP_Y
 	m1["node"].position.y = mole.DOWN_Y
 	var p1: Vector2 = mole._cam.unproject_position(m1["node"].to_global(m1["aim"]))
@@ -289,8 +330,15 @@ func _test_game_flow() -> void:
 	var dk: Dictionary = duck._targets[0]
 	dk["node"].position.x = 0.0
 	dk["gold"] = true
+	dk["bad"] = false
+	dk["dive_at"] = INF
 	var c1 := int(d["coins"])
 	_check(duck.try_hit(duck._cam.unproject_position(dk["node"].to_global(dk["aim"]))) and duck.score == 3, "oyun: altın ördek 3 puan")
+	duck._spawn()
+	var dv: Dictionary = duck._targets[-1]
+	dv["bad"] = false
+	dv["node"].position = Vector3(0, dv["y"] - 0.6, dv["node"].position.z)
+	_check(not duck.try_hit(duck._cam.unproject_position(dv["node"].to_global(dv["aim"]))), "oyun: suya dalan ördek vurulamaz")
 	duck._finish()
 	_check(int(d["coins"]) >= c1 + 3, "oyun: ördek oyunu bitince altın verilir")
 	duck.stop()
@@ -299,6 +347,16 @@ func _test_game_flow() -> void:
 	_check(main.lunapark.riding == "dolap" and main.lunapark.ride_camera().current and not main.player.input_enabled, "oyun: dönme dolaba binildi")
 	main.lunapark.stop_ride()
 	_check(main.lunapark.riding == "" and main.player.input_enabled and main.rig.camera.current, "oyun: dönme dolaptan inildi")
+	# atlıkarınca: kamera atla birlikte iner çıkar
+	main._start_ride("karinca")
+	var lp = main.lunapark
+	var ys := []
+	for i in 2:
+		lp._time = 0.65 * i
+		lp._process(0.0)
+		ys.append(lp.ride_camera().position.y)
+	_check(absf(ys[0] - ys[1]) > 0.2, "oyun: atlıkarıncada görüntü atla birlikte iner çıkar")
+	lp.stop_ride()
 	main.queue_free()
 
 

@@ -1,6 +1,7 @@
 extends "res://scripts/minigame.gd"
 ## Lunapark oyunu: Balon Patlat. Standın arkasından balonlar yükselir, dokunan patlatır.
 ## 45 saniye sürer. Her balon 1, altın balon 3 puan; puan kadar altın kazanılır.
+## Gri bulut balonlara dokunan 3 puan kaybeder. Balonlar oyun ilerledikçe hızlanır ve sallanır.
 
 var _sphere: SphereMesh
 
@@ -9,7 +10,7 @@ func _init() -> void:
 	name = "BalonOyunu"
 	game_id = "balon"
 	title = "Balon Patlat!"
-	hint = "Balonlara dokun! Altın balon 3 puan"
+	hint = "Balonlara dokun, gri bulutlara dokunma! Altın balon 3 puan"
 	end_text = "%d balon patlattın"
 	duration = 45.0
 	cam_pos = Vector3(0, 1.9, 3.2)
@@ -17,12 +18,17 @@ func _init() -> void:
 	_sphere = MapBuilder.sphere(0.42, 18, 12)
 
 
-func _spawn_interval(progress: float) -> float:
-	return lerpf(0.75, 0.35, progress)
+func _spawn_interval(p: float) -> float:
+	return lerpf(0.7, 0.3, p)
 
 
 func _spawn() -> void:
-	var gold := _rng.randf() < 0.12
+	var p := progress()
+	var bad := _rng.randf() < lerpf(0.12, 0.25, p)
+	var gold := not bad and _rng.randf() < 0.1
+	if bad:
+		_spawn_cloud(p)
+		return
 	var n := Node3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sphere
@@ -47,14 +53,42 @@ func _spawn() -> void:
 	n.add_child(string)
 	add_child(n)
 	n.position = Vector3(_rng.randf_range(-3.6, 3.6), -0.6, _rng.randf_range(-6.5, -4.5))
-	_targets.append({"node": n, "speed": _rng.randf_range(1.1, 2.0) * (1.25 if gold else 1.0), "phase": _rng.randf() * TAU, "gold": gold, "r": 0.5})
+	_targets.append({"node": n, "speed": _rng.randf_range(1.2, 2.1) * lerpf(1.0, 1.8, p) * (1.3 if gold else 1.0), "phase": _rng.randf() * TAU, "sway": lerpf(0.3, 1.4, p), "gold": gold, "r": 0.5})
+
+
+## Gri bulut balon: dokunulmamalı (3 puan gider). Yüzü asık.
+func _spawn_cloud(p: float) -> void:
+	var n := Node3D.new()
+	n.name = "Bulut"
+	var grey := MapBuilder.mat(Color("6b7280"), 0.7)
+	for c in [Vector3(0, 0, 0), Vector3(-0.3, -0.08, 0.02), Vector3(0.3, -0.06, 0.02), Vector3(0.1, 0.2, -0.02)]:
+		var puff := MeshInstance3D.new()
+		puff.mesh = MapBuilder.sphere(0.3, 14, 10)
+		puff.material_override = grey
+		puff.position = c
+		n.add_child(puff)
+	var dark := MapBuilder.mat(Color("1f2a44"), 0.4)
+	for side in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		eye.mesh = MapBuilder.sphere(0.045, 8, 6)
+		eye.material_override = dark
+		eye.position = Vector3(0.11 * side, 0.06, 0.29)
+		n.add_child(eye)
+	var mouth := MeshInstance3D.new()
+	mouth.mesh = MapBuilder.box(Vector3(0.16, 0.025, 0.02))
+	mouth.material_override = dark
+	mouth.position = Vector3(0, -0.08, 0.3)
+	n.add_child(mouth)
+	add_child(n)
+	n.position = Vector3(_rng.randf_range(-3.6, 3.6), -0.6, _rng.randf_range(-6.5, -4.5))
+	_targets.append({"node": n, "speed": _rng.randf_range(1.2, 2.0) * lerpf(1.0, 1.6, p), "phase": _rng.randf() * TAU, "sway": lerpf(0.3, 1.0, p), "gold": false, "bad": true, "r": 0.55})
 
 
 func _update_targets(delta: float) -> void:
 	for b in _targets.duplicate():
 		var n: Node3D = b["node"]
 		n.position.y += b["speed"] * delta
-		n.position.x += sin(Time.get_ticks_msec() / 600.0 + b["phase"]) * 0.25 * delta
+		n.position.x += sin(Time.get_ticks_msec() / 450.0 + b["phase"]) * b.get("sway", 0.3) * delta
 		if n.position.y > 7.5:
 			_targets.erase(b)
 			n.queue_free()

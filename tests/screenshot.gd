@@ -27,6 +27,9 @@ func _process(_delta: float) -> bool:
 	elif _frame == 110:
 		_save("0_palet.png")
 		_main.editor._palette.hide()
+		# yeni kıyafetler: avatar ekranında etek seçilir (oyunda da etekle görünür)
+		_main.editor._on_pick("alt", "etek")
+		_main.editor._on_pick("pants", "#e35d5b")
 	elif _frame == 120:
 		_save("1_avatar_ekrani.png")
 	elif _frame == 125:

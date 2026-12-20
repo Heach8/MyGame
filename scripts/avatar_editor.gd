@@ -18,8 +18,10 @@ const SECTIONS := [
 	["hair_style", "Saç modeli"],
 	["hair", "Saç rengi"],
 	["eyes", "Göz rengi"],
-	["body", "Tişört"],
-	["pants", "Pantolon"],
+	["ust", "Üst giysi"],
+	["body", "Üst rengi (elbise de bu renk)"],
+	["alt", "Alt giysi"],
+	["pants", "Alt rengi"],
 	["accessory", "Aksesuar"],
 ]
 
