@@ -17,6 +17,14 @@ const HAIR_TEX := preload("res://assets/karakter/sac.png")
 const INFO_PATH := "res://assets/karakter/bilgi.json"
 
 const HAIR_STYLES := ["kisa", "uzun", "atkuyrugu", "topuz"]
+const TOPS := ["tisort", "uzunkol", "kolsuz"]
+## Alt giysi -> görünen mesh'ler. Etek ve elbisenin altında kısa bir şort (tayt) da var.
+const BOTTOMS := {
+	"pantolon": ["pantolon"],
+	"sort": ["sort"],
+	"etek": ["etek", "sort"],
+	"elbise": ["elbise_etek", "sort"],
+}
 
 var skeleton: Skeleton3D
 var head: Node3D  # yüzün ortası; kamera ve aksesuarlar buna göre
@@ -38,6 +46,8 @@ var lash_mat: StandardMaterial3D
 
 var _style := ""
 var _accessory := ""
+var top := ""
+var bottom := ""
 var _phase := 0.0
 var _amp := 0.0
 var _air := 0.0
@@ -45,6 +55,7 @@ var _time := 0.0
 var _blink_at := 2.0
 var _look_at := Vector2.ZERO
 var _look_next := 1.0
+var _hip_in := {"L": 0.0, "R": 0.0}  # bacağı kalçanın altına getiren içe dönüş (radyan)
 
 
 func setup(look: Dictionary) -> void:
@@ -81,9 +92,15 @@ func setup(look: Dictionary) -> void:
 	lash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	_set_mat("ten", skin_mat)
+	_set_mat("ten_kol", skin_mat)
+	_set_mat("ten_bacak", skin_mat)
 	_set_mat("gozler", eye_mat)
-	_set_mat("tisort", body_mat)
-	_set_mat("pantolon", pants_mat)
+	for t in TOPS:
+		_set_mat(t, body_mat)
+	pants_mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # etekler tek kat yüzey: içi de görünsün
+	body_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for m in ["pantolon", "sort", "etek", "elbise_etek"]:
+		_set_mat(m, pants_mat)
 	_set_mat("ayakkabi", shoe_mat)
 	_set_mat("kirpik", lash_mat)
 	for s in HAIR_STYLES:
@@ -110,6 +127,7 @@ func setup(look: Dictionary) -> void:
 	label.outline_modulate = Color("1f2a44")
 	add_child(label)
 
+	_measure_legs()
 	_rest_pose()
 	apply_look(look)
 
@@ -138,9 +156,32 @@ func apply_look(raw: Dictionary) -> void:
 		for s in HAIR_STYLES:
 			if _meshes.has("sac_" + s):
 				_meshes["sac_" + s].visible = s == _style
+	_apply_clothes(str(look.get("ust", "tisort")), str(look.get("alt", "pantolon")))
 	if look["accessory"] != _accessory:
 		_accessory = str(look["accessory"])
 		_build_accessory(_accessory)
+
+
+## Seçilen üst ve alt giysiyi gösterir, gerisini gizler. Kolsuzda kollar, şort/etek/elbisede
+## bacaklar görünür. Elbise üst giysiyle aynı renktedir (tek parça görünsün).
+func _apply_clothes(ust: String, alt: String) -> void:
+	top = ust if TOPS.has(ust) else "tisort"
+	bottom = alt if BOTTOMS.has(alt) else "pantolon"
+	for t in TOPS:
+		_show(t, t == top)
+	var shown: Array = BOTTOMS[bottom]
+	for m in ["pantolon", "sort", "etek", "elbise_etek"]:
+		_show(m, shown.has(m))
+	_show("ten_kol", top == "kolsuz")
+	_show("ten_bacak", bottom != "pantolon")
+	var dress := bottom == "elbise"
+	_set_mat("sort", body_mat if dress else pants_mat)
+	_set_mat("elbise_etek", body_mat)
+
+
+func _show(mesh_name: String, on: bool) -> void:
+	if _meshes.has(mesh_name):
+		_meshes[mesh_name].visible = on
 
 
 ## Dudak rengi: tenin biraz daha koyu ve pembe hali (her ten renginde doğal dursun).
@@ -216,6 +257,24 @@ func _rest_pose() -> void:
 				_rot(bone, Quaternion(Vector3(0, 0, 1), -curl * s) * Quaternion(Vector3(1, 0, 0), curl * 0.6))
 
 
+## Model A duruşunda üretildi: ayaklar kalçadan dışarıda, bacaklar açık. Yürürken bacak
+## öne/arkaya sallanınca bu açıklık yüzünden ayak yana savruluyordu. Burada her bacağın ne kadar
+## içe döndürülmesi gerektiği iskeletten ölçülür: ayak kalçanın biraz içine gelsin.
+func _measure_legs() -> void:
+	for side in ["L", "R"]:
+		var hip: int = _bones.get("upperleg01_" + side, -1)
+		var foot: int = _bones.get("foot_" + side, -1)
+		if hip < 0 or foot < 0:
+			continue
+		var a := skeleton.get_bone_global_rest(hip).origin
+		var b := skeleton.get_bone_global_rest(foot).origin
+		var target_x := a.x * 0.85  # ayak, kalça ekleminin hafif içinde
+		var drop := a.y - b.y
+		var now := atan2(b.x - a.x, drop)
+		var want := atan2(target_x - a.x, drop)
+		_hip_in[side] = want - now
+
+
 ## Yürüme, koşma, zıplama ve durma hareketi. speed: metre/saniye.
 func animate(speed: float, delta: float, in_air: bool) -> void:
 	_time += delta
@@ -228,17 +287,18 @@ func animate(speed: float, delta: float, in_air: bool) -> void:
 	var idle := 1.0 - _amp
 	var breathe := sin(_time * 1.7)
 
-	# Bacaklar: öne giden bacakta diz bükülür, yere basan bacak düzleşir.
-	var swing := 0.55 * a
-	var knee_l := maxf(0.0, -c) * 1.0 * a + 0.04
-	var knee_r := maxf(0.0, c) * 1.0 * a + 0.04
-	_leg("L", -s * swing - 0.55 * _air, knee_l + 1.0 * _air)
-	_leg("R", s * swing + 0.1 * _air, knee_r + 0.4 * _air)
+	# Bacaklar: öne giden bacakta diz bükülür, yere basan bacak düzleşir; basan ayak yere paralel.
+	var swing := 0.62 * a
+	# (pozitif açı bacağı arkaya götürür; diz, bacak arkadan öne gelirken bükülür)
+	var knee_l := maxf(0.0, c) * 1.05 * a + 0.04
+	var knee_r := maxf(0.0, -c) * 1.05 * a + 0.04
+	_leg("L", -s * swing - 0.55 * _air, knee_l + 1.0 * _air, c)
+	_leg("R", s * swing + 0.1 * _air, knee_r + 0.4 * _air, -c)
 
 	# Kollar: bacakların tersine sallanır. A duruşundan aşağı indirilir.
 	var arm_swing := 0.5 * a
-	_arm("L", s * arm_swing + breathe * 0.02 * idle, 0.62 - 0.9 * _air, 0.22 + 0.3 * a + 0.3 * _air)
-	_arm("R", -s * arm_swing + breathe * 0.02 * idle, 0.62 - 0.9 * _air, 0.22 + 0.3 * a + 0.3 * _air)
+	_arm("L", s * arm_swing + breathe * 0.02 * idle, 0.6 - 0.9 * _air, 0.22 + 0.3 * a + 0.3 * _air)
+	_arm("R", -s * arm_swing + breathe * 0.02 * idle, 0.6 - 0.9 * _air, 0.22 + 0.3 * a + 0.3 * _air)
 
 	# Gövde: adımda hafif döner ve öne eğilir, durunca nefes alır.
 	_rot("spine04", Quaternion(Vector3.UP, s * 0.08 * a) * Quaternion(Vector3.RIGHT, 0.05 * a))
@@ -262,10 +322,16 @@ func animate(speed: float, delta: float, in_air: bool) -> void:
 	_blink()
 
 
-func _leg(side: String, swing: float, knee: float) -> void:
-	_rot("upperleg01_" + side, Quaternion(Vector3.RIGHT, swing))
-	_rot("lowerleg01_" + side, Quaternion(Vector3.RIGHT, knee))
-	_rot("foot_" + side, Quaternion(Vector3.RIGHT, -knee * 0.35))
+## swing: kalçadan öne(-)/arkaya(+), knee: diz bükümü, lift: >0 iken bacak öne doğru havada.
+## Bacak önce içe döndürülür (_hip_in); diz ve bilek bu dönüşten bağımsız, tam öne-arkaya bükülür.
+## Ayak yerdeyken tabanı yere paralel kalır; havadayken parmak ucu hafif yukarı kalkar.
+func _leg(side: String, swing: float, knee: float, lift := 0.0) -> void:
+	var inward := Quaternion(Vector3(0, 0, 1), float(_hip_in.get(side, 0.0)))
+	var hinge := inward.inverse() * Vector3.RIGHT
+	_rot("upperleg01_" + side, Quaternion(Vector3.RIGHT, swing) * inward)
+	_rot("lowerleg01_" + side, Quaternion(hinge, knee))
+	var toe := 0.18 * maxf(0.0, lift) * _amp
+	_rot("foot_" + side, Quaternion(hinge, -(swing + knee) * 0.9 - toe) * inward.inverse())
 
 
 ## swing: öne/arkaya, lower: A duruşundan aşağı indirme, bend: dirsek.

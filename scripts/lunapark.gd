@@ -33,6 +33,7 @@ var _wheel: Node3D  # dönen kısım
 var _cabins := []
 var _carousel: Node3D  # dönen kısım
 var _horses := []
+const CAROUSEL_CAM_Y := 2.25
 var _ride_cam: Camera3D
 var _prev_cam: Camera3D
 var _ride_left := 0.0
@@ -111,6 +112,13 @@ func _process(delta: float) -> void:
 	_carousel.rotation.y += _carousel_speed * delta
 	for i in _horses.size():
 		_horses[i].position.y = 0.95 + 0.28 * sin(_time * 2.4 + i * 1.3)
+	if riding == "karinca":
+		# kamera bindiğimiz atla birlikte iner çıkar, at gibi hafifçe öne arkaya sallanır
+		var h: Node3D = _horses[0]
+		var up := h.position.y - 0.95
+		_ride_cam.position.y = CAROUSEL_CAM_Y + up
+		_ride_cam.rotation.x = -0.18 + cos(_time * 2.4) * 0.05
+		_ride_cam.rotation.z = sin(_time * 2.4) * 0.025
 	if riding != "":
 		_ride_left -= delta
 		_fit_ride_ui()
@@ -166,7 +174,7 @@ func start_ride(kind: String) -> void:
 		var horse: Node3D = _horses[0]
 		var tangent := Vector3(cos(horse.rotation.y), 0, -sin(horse.rotation.y))
 		_carousel.add_child(_ride_cam)
-		_ride_cam.position = Vector3(horse.position.x, 2.25, horse.position.z) - tangent * 0.9
+		_ride_cam.position = Vector3(horse.position.x, CAROUSEL_CAM_Y, horse.position.z) - tangent * 0.9
 		_ride_cam.rotation = Vector3(-0.18, horse.rotation.y - PI / 2.0 + 0.45, 0)
 	_ride_cam.make_current()
 	_ride_label.text = RIDE_NAMES[kind] + "  Keyfini çıkar!"

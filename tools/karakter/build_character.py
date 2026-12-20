@@ -8,8 +8,9 @@ kullanılabilir. MakeHuman programının kendisi (AGPL) kullanılmaz; yalnızca 
 Ne yapar:
   1. Temel modeli ~11 yaş çocuk oranlarına getirir (üç kökenin ortalaması, kız/erkek ortası).
   2. Kız ve erkek yüz/beden farkını iki "blend shape" olarak ekler (oyunda kaydırılarak seçilir).
-  3. Gövdenin üstüne tişört, pantolon ve ayakkabı katmanlarını üretir; kıyafet altında kalan
-     teni siler (hem kıyafetin içinden ten görünmez hem de telefon daha az üçgen çizer).
+  3. Gövdenin üstüne kıyafet katmanlarını üretir: tişört, uzun kollu, kolsuz; pantolon, şort,
+     etek, elbise eteği; ayakkabı. Hep örtülü kalan teni siler (içinden ten görünmez, telefon
+     daha az üçgen çizer); yalnız bazı kıyafetlerde görünen teni (kol, bacak) ayrı mesh yapar.
   4. Dört saç modeli (kısa, uzun, at kuyruğu, topuz), kirpik ve gözleri üretir.
   5. Hepsini tek bir iskelete bağlı .glb dosyası olarak yazar; yüz ayrıntıları (kaş, dudak,
      yanak) için bir maske dokusu ve göz dokusu üretir.
@@ -502,8 +503,13 @@ def main():
     parts = []
 
     # ---------- kıyafet katmanları (tayt yardımcı yüzeyinden)
+    # Üstler: tişört (kısa kol), uzun kollu, kolsuz. Altlar: pantolon, şort, etek, elbise eteği.
+    # Hepsi aynı iskelete bağlı ayrı mesh'ler; oyunda seçilen görünür olur.
     tights = [f for f, _ in groups["helper-tights"]]
     tv = sorted({v for f in tights for v in f})
+    HEM_Y = waist_y - 0.11  # üstlerin etek ucu
+    TOP_Y = waist_y + 0.01  # altların bel çizgisi (üstün altında kalır: arada ten görünmez)
+    SLEEVE = {"tisort": 0.42, "uzunkol": 1.9, "kolsuz": 0.06}  # kolsuzda omuzda ince bir kenar kalır
 
     def classify(ids, kind):
         P = V[ids]
@@ -511,21 +517,21 @@ def main():
         for j, v in enumerate(ids):
             ch = vchain[v]
             y = P[j, 1]
-            if kind == "tisort":
+            if kind in SLEEVE:
                 if ch in ("govde",):
-                    ok[j] = waist_y - 0.075 < y < neck_y - 0.02 - max(0.0, P[j, 2] - rest[bi["neck01"]][2]) * 0.6
-                elif ch.startswith("kol"):
-                    ok[j] = limb_t(P[j:j + 1], ch)[0] < 0.42
-            elif kind == "pantolon":
-                if ch == "govde":
-                    ok[j] = y < waist_y - 0.02
+                    ok[j] = HEM_Y < y < neck_y - 0.02 - max(0.0, P[j, 2] - rest[bi["neck01"]][2]) * 0.6
                 elif ch.startswith("bacak"):
-                    ok[j] = limb_t(P[j:j + 1], ch)[0] < 1.86
+                    ok[j] = y > HEM_Y  # kalça yanları bacak kemiğine bağlı; üst giysi bunları da örter
+                elif ch.startswith("kol"):
+                    ok[j] = limb_t(P[j:j + 1], ch)[0] < SLEEVE[kind]
+            elif kind in ("pantolon", "sort"):
+                if ch == "govde":
+                    ok[j] = y < TOP_Y
+                elif ch.startswith("bacak"):
+                    ok[j] = limb_t(P[j:j + 1], ch)[0] < (1.86 if kind == "pantolon" else 0.42)
         return ok
 
     tv_arr = np.array(tv)
-    shirt_ok = dict(zip(tv, classify(tv_arr, "tisort")))
-    pants_ok = dict(zip(tv, classify(tv_arr, "pantolon")))
 
     def shell(name, faces_sel, offset, smooth=True):
         ids = sorted({v for f in faces_sel for v in f})
@@ -546,19 +552,122 @@ def main():
             smooth_border(part, 10)
         return part
 
-    shirt_faces = [f for f in tights if all(shirt_ok[v] for v in f)]
-    pants_faces = [f for f in tights if all(pants_ok[v] for v in f)]
-    shirt = shell("tisort", shirt_faces, 0.011)
-    pants = shell("pantolon", pants_faces, 0.006)
+    def garment(name, offset, lift):
+        okd = dict(zip(tv, classify(tv_arr, name)))
+        top = name in SLEEVE
+        # Gövdedeki kesik (üstün etek ucu, altın beli) yüz yüz seçilince tırtıklı olur. Bunun yerine
+        # kesiğe değen yüzler de alınır ve köşeleri tam kesik yüksekliğine çekilir: dümdüz bir çizgi.
+        cut = HEM_Y if top else TOP_Y
 
-    # Tişört etek ucu ve kol ağzı biraz dışa açılsın (kumaş kalınlığı hissi)
-    for part, lift in ((shirt, 0.004), (pants, 0.003)):
+        def near_cut(f):
+            if any(str(vchain[v]).startswith("kol") for v in f):
+                return False
+            ys = V[f, 1]
+            return ys.min() < cut < ys.max() or (top and abs(ys.max() - cut) < 0.03) or (not top and abs(ys.min() - cut) < 0.03)
+
+        sel = [f for f in tights if all(okd[v] for v in f) or (any(okd[v] for v in f) and near_cut(f))]
+        part = shell(name, sel, offset, smooth=False)
+        govde = np.array([not str(vchain[v]).startswith("kol") for v in part.src_ids])
+        for k in part.pos:
+            P = part.pos[k]
+            if top:
+                P[govde, 1] = np.maximum(P[govde, 1], cut)
+            else:
+                P[govde, 1] = np.minimum(P[govde, 1], cut)
+        # etek ucu, kol ağzı ve paça biraz dışa açılsın (kumaş kalınlığı hissi); sonra kenarlar
+        # düz bir kesik olsun diye düzlemine yatırılıp tırtıkları iyice yumuşatılır
         border = boundary_verts(part.tris.tolist())
         for k in part.pos:
             Nn = vertex_normals(part.pos[k], part.tris)
             for v in border:
                 part.pos[k][v] += Nn[v] * lift
-    parts += [shirt, pants]
+        flatten_borders(part)
+        smooth_border(part, 40)
+        if top:
+            # Etek ucu kalçaya iner; kalça yanları bacak kemiklerine bağlı olduğu için yürürken
+            # uç tırtıklanıyordu. Belden aşağısının ağırlıkları komşularıyla yumuşatılır: uç
+            # bütün olarak gövdeyle hareket eder.
+            Wp = W[part.src_ids].copy()
+            low = V[part.src_ids, 1] < waist_y + 0.04
+            nbr = [[] for _ in range(len(Wp))]
+            for t in part.tris.tolist():
+                for i in range(3):
+                    nbr[t[i]].append(t[(i + 1) % 3])
+                    nbr[t[i]].append(t[(i + 2) % 3])
+            for _ in range(25):
+                avg = np.array([Wp[l].mean(0) if l else Wp[i] for i, l in enumerate(nbr)])
+                Wp[low] = avg[low]
+            part.joints, part.weights = top4(Wp)
+        return part
+
+    shirt = garment("tisort", 0.011, 0.004)
+    longsleeve = garment("uzunkol", 0.012, 0.004)
+    tank = garment("kolsuz", 0.011, 0.004)
+    pants = garment("pantolon", 0.006, 0.003)
+    shorts = garment("sort", 0.007, 0.004)
+    parts += [shirt, longsleeve, tank, pants, shorts]
+
+    # ---------- etekler: belden aşağı açılan, bacakları saran döner yüzey
+    lower_ids = np.array([v for v in body_ids if not vchain[v].startswith("kol")])
+
+    def skirt(name, y_bot, flare):
+        rings, seg = 14, 48
+        y_top = HEM_Y + 0.015  # üst giysinin ucunun hemen altında başlar, içinde kalır
+        ys = np.linspace(y_top, y_bot, rings)
+        ang = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+        part = Part(name)
+        for k, Vk in variants.items():
+            P = Vk[lower_ids]
+            cz = P[np.abs(P[:, 1] - y_top) < 0.03, 2].mean()
+            R = np.zeros((rings, seg))
+            for i, y in enumerate(ys):
+                band = P[np.abs(P[:, 1] - y) < 0.025]
+                d = band[:, [0, 2]] - [0.0, cz]
+                r = np.hypot(d[:, 0], d[:, 1])
+                a = np.arctan2(d[:, 0], d[:, 1])
+                for j, t in enumerate(ang):
+                    diff = np.abs((a - t + np.pi) % (2 * np.pi) - np.pi)
+                    m = r[diff < 0.25]
+                    R[i, j] = m.max() if len(m) else 0.0
+            # açılı kenarları yumuşat, aşağı doğru hiç daralmasın, biraz da dışa açılsın
+            for _ in range(6):
+                R = (R + np.roll(R, 1, 1) + np.roll(R, -1, 1)) / 3.0
+            R = np.maximum.accumulate(R, axis=0)
+            t = (y_top - ys) / (y_top - y_bot)
+            R = R + 0.006 + 0.012 * t[:, None] + flare * t[:, None] ** 1.3
+            X = np.sin(ang)[None, :] * R
+            Z = cz + np.cos(ang)[None, :] * R
+            Y = np.repeat(ys[:, None], seg, 1)
+            part.pos[k] = np.stack([X, Y, Z], -1).reshape(-1, 3)
+        tris = []
+        for i in range(rings - 1):
+            for j in range(seg):
+                a, b = i * seg + j, i * seg + (j + 1) % seg
+                c, d = a + seg, b + seg
+                tris += [[a, c, b], [b, c, d]]
+        part.tris = np.array(tris, dtype=np.int64)
+        part.uv = np.stack([np.tile(ang / (2 * np.pi), rings) * 4.0, np.repeat(ys, seg) * 4.0], 1)
+        # ağırlık: üst halka bedenin en yakın köşesinin ağırlığı; aşağı indikçe uyluk kemiklerine geçer
+        # (sağdaki köşe sağ bacağı, soldaki sol bacağı izler; ortadakiler ikisinin ortası).
+        Pm = part.pos["orta"]
+        near, _ = nearest(Pm, V[lower_ids])
+        Wt = W[lower_ids[near]].copy()
+        legL, legR = bi["upperleg01.L"], bi["upperleg01.R"]
+        t = np.repeat((y_top - ys) / (y_top - y_bot), seg)
+        follow = 0.85 * smoothstep(0.0, 0.7, t)
+        side = smoothstep(-0.09, 0.09, Pm[:, 0])
+        top_w = W[lower_ids[nearest(np.stack([Pm[:, 0], np.full(len(Pm), y_top), Pm[:, 2]], 1), V[lower_ids])[0]]]
+        Wn = top_w * (1 - follow)[:, None]
+        Wn[:, legL] += follow * side
+        Wn[:, legR] += follow * (1 - side)
+        part.joints, part.weights = top4(Wn)
+        part.src_ids = []
+        return part
+
+    knee_y = bone_world("lowerleg01.L")[1]
+    skirt_short = skirt("etek", knee_y + 0.13, 0.07)
+    skirt_long = skirt("elbise_etek", knee_y - 0.07, 0.11)
+    parts += [skirt_short, skirt_long]
 
     # ---------- ayakkabı: ayak bileğinin altındaki deri, dışa şişirilmiş ve tabanı düz
     body_faces = [f for f, _ in groups["body"]]
@@ -580,47 +689,77 @@ def main():
     shoe.color = col
     parts.append(shoe)
 
-    # ---------- ten: kıyafetin altında kalan yüzler silinir
-    covered = np.zeros(n, dtype=bool)
-    for part, margin in ((shirt, 3), (pants, 3), (shoe, 2)):
+    # ---------- ten: kıyafetin altında kalan yüzler
+    # Her ten köşesi bir sınıfa girer: 0 hep görünür, 1 tişört kolunun altı (kolsuzda görünür),
+    # 2 pantolonun altı ama şortun altı değil (şort/etekte görünür), 3 hep örtülü (silinir).
+    def covered_by(part, margin):
+        out = np.zeros(n, dtype=bool)
         src = np.array(part.src_ids)
-        border = boundary_verts([[part.src_ids[i] for i in t] for t in part.tris.tolist()])
-        hd = hop_distance([[part.src_ids[i] for i in t] for t in part.tris.tolist()], border, n, margin + 1)
+        faces_src = [[part.src_ids[i] for i in t] for t in part.tris.tolist()]
+        border = boundary_verts(faces_src)
+        hd = hop_distance(faces_src, border, n, margin + 1)
         inner = src[hd[src] > margin]
         if part is shoe:
-            covered[inner] = True
-            continue
+            out[inner] = True
+            return out
         idx, dist = nearest(V[body_ids], V[inner])
-        covered[np.array(body_ids)[dist < 0.035]] = True
-    skin_faces = [(f, t) for f, t in groups["body"] if not all(covered[v] for v in f)]
-    # Ten mesh'i: köşe+UV çiftleri ayrı köşe olur (UV dikişleri için)
-    key_index = {}
-    pos_src, uv_list, tri_faces = [], [], []
-    for f, t in skin_faces:
-        loop = []
-        for v, ti in zip(f, t):
-            key = (v, ti)
-            if key not in key_index:
-                key_index[key] = len(pos_src)
-                pos_src.append(v)
-                uv_list.append(uvs[ti])
-            loop.append(key_index[key])
-        tri_faces.append(loop)
-    skin = Part("ten")
-    pos_src = np.array(pos_src)
-    skin.tris = quads_to_tris(tri_faces)
-    for k, Vk in variants.items():
-        skin.pos[k] = Vk[pos_src].copy()
-    # Dikişte normaller kopmasın: normal hesabı köşe kimliğine göre yapılır; burada UV kopyaları
-    # aynı konumda olduğundan glb yazılırken ayrı hesaplanır. Bunu önlemek için konumu
-    # paylaşan köşelerin normallerini ortalamak üzere kaynak dizini saklarız.
-    skin.src_ids = pos_src
-    uv_arr = np.array(uv_list)
-    uv_arr[:, 1] = 1.0 - uv_arr[:, 1]
-    skin.uv = uv_arr
-    skin.joints, skin.weights = top4(W[pos_src])
+        out[np.array(body_ids)[dist < 0.035]] = True
+        return out
+
+    cov_shirt = covered_by(shirt, 3)
+    cov_pants = covered_by(pants, 3)
+    cov_shorts = covered_by(shorts, 1)
+    cov_shoe = covered_by(shoe, 2)
+    is_kol = np.array([str(c).startswith("kol") for c in vchain])
+    Vy = V[:, 1]
+    torso = (vchain == "govde")
+    cls = np.zeros(n, dtype=np.int8)
+    cls[cov_shirt & is_kol] = 1
+    cls[cov_pants & ~cov_shorts] = 2
+    cls[(cov_shirt & ~is_kol) | cov_shorts | cov_shoe] = 3
+    # bel: üstün ucu ile altın beli arasındaki şerit her kıyafette örtülü; burada ten hiç kalmasın
+    cls[(torso | np.array([str(c).startswith("bacak") for c in vchain])) & (Vy > HEM_Y - 0.03) & (Vy < TOP_Y + 0.02)] = 3
+    skin_groups = {"ten": [], "ten_kol": [], "ten_bacak": []}
+    for f, t in groups["body"]:
+        c = [cls[v] for v in f]
+        if min(c) == 0:
+            skin_groups["ten"].append((f, t))
+        elif 1 in c:
+            skin_groups["ten_kol"].append((f, t))
+        elif 2 in c:
+            skin_groups["ten_bacak"].append((f, t))
+
+    def skin_part(name, face_list):
+        # Ten mesh'i: köşe+UV çiftleri ayrı köşe olur (UV dikişleri için)
+        key_index = {}
+        pos_src, uv_list, tri_faces = [], [], []
+        for f, t in face_list:
+            loop = []
+            for v, ti in zip(f, t):
+                key = (v, ti)
+                if key not in key_index:
+                    key_index[key] = len(pos_src)
+                    pos_src.append(v)
+                    uv_list.append(uvs[ti])
+                loop.append(key_index[key])
+            tri_faces.append(loop)
+        sp = Part(name)
+        pos_src = np.array(pos_src)
+        sp.tris = quads_to_tris(tri_faces)
+        for k, Vk in variants.items():
+            sp.pos[k] = Vk[pos_src].copy()
+        sp.src_ids = pos_src
+        uv_arr = np.array(uv_list)
+        uv_arr[:, 1] = 1.0 - uv_arr[:, 1]
+        sp.uv = uv_arr
+        sp.joints, sp.weights = top4(W[pos_src])
+        return sp
+
+    skin = skin_part("ten", skin_groups["ten"])
     parts.insert(0, skin)
-    print("ten üçgen:", len(skin.tris), "/ tişört:", len(shirt.tris), "/ pantolon:", len(pants.tris), "/ ayakkabı:", len(shoe.tris))
+    parts.insert(1, skin_part("ten_kol", skin_groups["ten_kol"]))
+    parts.insert(2, skin_part("ten_bacak", skin_groups["ten_bacak"]))
+    print("ten üçgen:", len(skin.tris), "/ tişört:", len(shirt.tris), "/ pantolon:", len(pants.tris), "/ etek:", len(skirt_long.tris), "/ ayakkabı:", len(shoe.tris))
 
     # ---------- kirpikler
     lash_faces = [f for g, f, _ in faces if g and "eyelashes-2" in g]  # yalnız üst kirpikler

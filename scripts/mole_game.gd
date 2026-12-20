@@ -1,6 +1,7 @@
 extends "res://scripts/minigame.gd"
 ## Lunapark oyunu: Köstebek Vur. Masadaki deliklerden köstebekler çıkar; dokunan vurur.
-## Köstebek yukarıdayken vurulabilir. Altın köstebek 3 puan.
+## Köstebek yukarıdayken vurulabilir. Altın köstebek 3 puan. Bazen delikten tavşan çıkar:
+## tavşana dokunan 3 puan kaybeder. Oyun ilerledikçe köstebekler daha kısa kalır.
 
 const HOLES := [
 	Vector2(-1.1, -0.75), Vector2(0, -0.75), Vector2(1.1, -0.75),
@@ -19,7 +20,7 @@ func _init() -> void:
 	name = "KostebekOyunu"
 	game_id = "kostebek"
 	title = "Köstebek Vur!"
-	hint = "Çıkan köstebeğe dokun! Altın köstebek 3 puan"
+	hint = "Köstebeğe dokun, tavşana dokunma! Altın köstebek 3 puan"
 	end_text = "%d köstebek vurdun"
 	duration = 40.0
 	cam_pos = Vector3(0, 3.1, 2.7)
@@ -32,8 +33,8 @@ func _init() -> void:
 	_gold_mat.emission_energy_multiplier = 0.4
 
 
-func _spawn_interval(progress: float) -> float:
-	return lerpf(0.85, 0.45, progress)
+func _spawn_interval(p: float) -> float:
+	return lerpf(0.8, 0.38, p)
 
 
 func _spawn() -> void:
@@ -44,12 +45,16 @@ func _spawn() -> void:
 	if free.is_empty():
 		return
 	var hole: int = free[_rng.randi() % free.size()]
-	var gold := _rng.randf() < 0.12
-	var n := _make_mole(gold)
+	var p := progress()
+	var bad := _rng.randf() < lerpf(0.15, 0.28, p)
+	var gold := not bad and _rng.randf() < 0.1
+	var n := _make_bunny() if bad else _make_mole(gold)
 	add_child(n)
 	n.position = Vector3(HOLES[hole].x, DOWN_Y, HOLES[hole].y)
-	var stay := _rng.randf_range(0.75, 1.3) * (0.75 if gold else 1.0)
-	_targets.append({"node": n, "gold": gold, "hole": hole, "t": 0.0, "stay": stay, "r": 0.42, "aim": Vector3(0, 0.25, 0)})
+	var stay := _rng.randf_range(0.7, 1.15) * lerpf(1.0, 0.55, p) * (0.75 if gold else 1.0)
+	if bad:
+		stay *= 1.3
+	_targets.append({"node": n, "gold": gold, "bad": bad, "hole": hole, "t": 0.0, "stay": stay, "r": 0.42, "aim": Vector3(0, 0.25, 0)})
 
 
 func _update_targets(delta: float) -> void:
@@ -83,6 +88,46 @@ func _on_hit(m: Dictionary) -> void:
 		var tw2 := create_tween()
 		tw2.tween_property(star, "position", star.position + Vector3(cos(a) * 0.5, 0.3, sin(a) * 0.5), 0.35)
 		tw2.tween_callback(star.queue_free)
+
+
+## Tavşan: beyaz, uzun kulaklı. Dokunulmamalı.
+func _make_bunny() -> Node3D:
+	var n := Node3D.new()
+	n.name = "Tavsan"
+	var white := MapBuilder.mat(Color("f7f7f7"), 0.8)
+	var pink := MapBuilder.mat(Color("ff9ec4"), 0.6)
+	var dark := MapBuilder.mat(Color("1f2a44"), 0.3)
+	var body := MeshInstance3D.new()
+	body.mesh = MapBuilder.sphere(0.3, 16, 12)
+	body.material_override = white
+	body.scale = Vector3(1.0, 1.2, 1.0)
+	n.add_child(body)
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		ear.mesh = MapBuilder.sphere(0.08, 10, 8)
+		ear.material_override = white
+		ear.scale = Vector3(0.8, 3.2, 0.5)
+		ear.position = Vector3(0.12 * side, 0.55, 0)
+		ear.rotation.z = -0.18 * side
+		n.add_child(ear)
+		var inner := MeshInstance3D.new()
+		inner.mesh = MapBuilder.sphere(0.05, 8, 6)
+		inner.material_override = pink
+		inner.scale = Vector3(0.7, 3.4, 0.4)
+		inner.position = Vector3(0.12 * side, 0.55, 0.03)
+		inner.rotation.z = -0.18 * side
+		n.add_child(inner)
+		var eye := MeshInstance3D.new()
+		eye.mesh = MapBuilder.sphere(0.04, 8, 6)
+		eye.material_override = dark
+		eye.position = Vector3(0.1 * side, 0.12, 0.26)
+		n.add_child(eye)
+	var nose := MeshInstance3D.new()
+	nose.mesh = MapBuilder.sphere(0.035, 8, 6)
+	nose.material_override = pink
+	nose.position = Vector3(0, 0.03, 0.3)
+	n.add_child(nose)
+	return n
 
 
 func _make_mole(gold: bool) -> Node3D:
