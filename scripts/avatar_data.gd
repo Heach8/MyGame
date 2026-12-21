@@ -8,14 +8,35 @@ const NAME_MAX := 14
 const OPTIONS := {
 	"beden": ["kiz", "erkek"],
 	"skin": ["#ffe0c4", "#f2c9a5", "#d9a27a", "#a86f4c", "#6f4430"],
-	"hair_style": ["kisa", "uzun", "atkuyrugu", "topuz"],
+	"hair_style": ["kisa", "uzun", "atkuyrugu", "topuz", "ikitopuz", "orgu", "kivircik"],
 	"hair": ["#2a1d18", "#5a3825", "#a0612f", "#e8c06a", "#d8483c", "#7b5cd6", "#3fa7d6", "#ff8fc7"],
 	"eyes": ["#2b2233", "#6b4226", "#3f8f5a", "#3f73c4"],
 	"body": ["#ff7aa8", "#5bb3ff", "#ffc23d", "#6ad08a", "#b48cff", "#ff8c42", "#ffffff", "#2f3b5c"],
 	"pants": ["#34426b", "#2a2a35", "#8a5a3b", "#e35d5b", "#6ad08a"],
-	"accessory": ["yok", "gozluk", "sapka", "fiyonk"],
+	"accessory": ["yok", "gozluk", "sapka", "fiyonk", "tac", "kedi_kulak", "cicek_tac", "bere", "kulaklik", "gunes_gozluk"],
 	"ust": ["tisort", "uzunkol", "kolsuz"],
 	"alt": ["pantolon", "sort", "etek", "elbise"],
+	"desen": ["duz", "cizgili", "puantiye", "yildiz", "kalp", "kareli", "kar"],
+}
+
+## Giyim ve Kuaför dükkânında altınla alınan seçenekler. Alınmadıkça avatar ekranında görünmez.
+## "tur": hangi ayara ait olduğu.
+const STYLE_ITEMS := {
+	"tac": {"ad": "Prenses tacı", "tur": "accessory", "fiyat": 80},
+	"kedi_kulak": {"ad": "Kedi kulakları", "tur": "accessory", "fiyat": 50},
+	"cicek_tac": {"ad": "Çiçek tacı", "tur": "accessory", "fiyat": 45},
+	"bere": {"ad": "Ponponlu bere", "tur": "accessory", "fiyat": 40},
+	"kulaklik": {"ad": "Kulaklık", "tur": "accessory", "fiyat": 55},
+	"gunes_gozluk": {"ad": "Güneş gözlüğü", "tur": "accessory", "fiyat": 35},
+	"ikitopuz": {"ad": "İki topuz", "tur": "hair_style", "fiyat": 60},
+	"orgu": {"ad": "Uzun örgü", "tur": "hair_style", "fiyat": 70},
+	"kivircik": {"ad": "Kıvırcık", "tur": "hair_style", "fiyat": 60},
+	"cizgili": {"ad": "Çizgili", "tur": "desen", "fiyat": 30},
+	"puantiye": {"ad": "Puantiyeli", "tur": "desen", "fiyat": 30},
+	"yildiz": {"ad": "Yıldızlı", "tur": "desen", "fiyat": 40},
+	"kalp": {"ad": "Kalpli", "tur": "desen", "fiyat": 40},
+	"kareli": {"ad": "Kareli", "tur": "desen", "fiyat": 35},
+	"kar": {"ad": "Kar taneli", "tur": "desen", "fiyat": 45},
 }
 
 ## Bu alanlarda listedeki renklerin yanında paletten seçilen her renk de geçerlidir.
@@ -39,6 +60,7 @@ const LABELS := {
 	"sort": "Şort",
 	"etek": "Etek",
 	"elbise": "Elbise",
+	"duz": "Düz",
 }
 
 
@@ -55,7 +77,24 @@ static func defaults() -> Dictionary:
 		"accessory": "yok",
 		"ust": "tisort",
 		"alt": "pantolon",
+		"desen": "duz",
 	}
+
+
+## Bir seçenek herkese açık mı (dükkândan alınması gerekmiyor mu)?
+static func is_free(value: String) -> bool:
+	return not STYLE_ITEMS.has(value)
+
+
+## Bu ayarda oyuncunun seçebileceği değerler: ücretsizler ve dükkândan alınanlar.
+static func available(key: String, owned: Array) -> Array:
+	return OPTIONS[key].filter(func(v): return is_free(v) or owned.has(v))
+
+
+static func label_of(value: String) -> String:
+	if STYLE_ITEMS.has(value):
+		return str(STYLE_ITEMS[value]["ad"])
+	return str(LABELS.get(value, value))
 
 
 ## Kayıtlı avatarı okur. Kayıt yoksa boş sözlük döner (ilk açılış).

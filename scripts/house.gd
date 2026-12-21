@@ -7,6 +7,7 @@ const Catalog = preload("res://scripts/catalog.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const MapBuilder = preload("res://scripts/map_builder.gd")
 const Plots = preload("res://scripts/plots.gd")
+const Garden = preload("res://scripts/garden.gd")
 
 const ROOM_HALF := Vector2(5.0, 4.0)  # odanın iç yarı genişliği (x) ve yarı derinliği (z)
 const WALL_H := 3.0
@@ -28,6 +29,8 @@ var _band_mat: StandardMaterial3D  # duvarın alt kısmındaki koyu şerit
 var _ring: MeshInstance3D
 var _ghost: Node3D
 var _ghost_id := ""
+var _fields := []  # bahçedeki tarlalar: [sıra, ekin düğümü tutucu, yazı, son evre]
+var _field_clock := 0.0
 
 
 func _ready() -> void:
@@ -108,6 +111,7 @@ func rebuild() -> void:
 	for area in _items:
 		for c in _items[area].get_children():
 			c.queue_free()
+	_fields.clear()
 	if not owned():
 		return
 	var hd := h()
@@ -129,6 +133,53 @@ func rebuild() -> void:
 			n.rotation.y = float(it["rot"])
 			n.set_meta("index", i)
 			holder.add_child(n)
+			if it["id"] == "tarla":
+				_add_field(n, i)
+
+
+## Tarlanın üstündeki ekin ve kalan süre yazısı.
+func _add_field(n: Node3D, i: int) -> void:
+	var crops := Node3D.new()
+	n.add_child(crops)
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 44
+	label.pixel_size = 0.004
+	label.outline_size = 12
+	label.outline_modulate = Color("1f2a44")
+	label.position = Vector3(0, 1.3, 0)
+	n.add_child(label)
+	_fields.append([i, crops, label, -2])
+	_update_fields()
+
+
+## Bitkiler büyüdükçe görüntüyü ve yazıyı günceller.
+func _update_fields() -> void:
+	var list: Array = h().get("dis", [])
+	var now := Garden.now_unix()
+	for f in _fields:
+		var i: int = f[0]
+		if i >= list.size():
+			continue
+		var it: Dictionary = list[i]
+		var st := Garden.stage(it, now)
+		var label: Label3D = f[2]
+		if st < 0:
+			label.text = "Boş tarla"
+			label.modulate = Color("ffffff")
+		elif st >= 3:
+			label.text = "%s hazır!" % Garden.PLANTS[it["ekin"]]["ad"]
+			label.modulate = Color("ffcf33")
+		else:
+			label.text = "%s  %s%s" % [Garden.PLANTS[it["ekin"]]["ad"], Garden.time_text(Garden.remaining(it, now)), "  (sulandı)" if it.get("sulandi", false) else ""]
+			label.modulate = Color("ffffff")
+		if st != int(f[3]):
+			f[3] = st
+			var holder: Node3D = f[1]
+			for c in holder.get_children():
+				c.queue_free()
+			if st >= 0:
+				holder.add_child(Garden.make_crops(str(it["ekin"]), st))
 
 
 ## Seçili eşyanın etrafındaki sarı halka. index < 0 ise gizler.
@@ -171,7 +222,12 @@ func show_ghost(area: String, id: String, local: Vector2, rot: float) -> void:
 	m.albedo_color = Color(1, 1, 1, 0.45) if spot_ok else Color(1, 0.3, 0.3, 0.45)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _fields.is_empty():
+		_field_clock -= delta
+		if _field_clock <= 0.0:
+			_field_clock = 0.5
+			_update_fields()
 	# Oyuncu içerideyken kameranın önüne gelen duvarları gizle (bebek evi görünümü).
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _room == null:
@@ -195,6 +251,7 @@ func _build_plot() -> void:
 	grass.mesh = MapBuilder.box(Vector3(r.size.x + 1.0, 0.04, r.size.y + 1.0))
 	grass.material_override = MapBuilder.mat(Color("7dd47c"), 0.95)
 	grass.position = Vector3(r.get_center().x, 0.02, r.get_center().y)
+	grass.add_to_group("cimen")
 	plot.add_child(grass)
 	# köşe taşları
 	var stone := MapBuilder.mat(Color("f1e8d6"))

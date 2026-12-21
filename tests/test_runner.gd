@@ -8,8 +8,11 @@ const Catalog = preload("res://scripts/catalog.gd")
 const Rewards = preload("res://scripts/rewards.gd")
 const Plots = preload("res://scripts/plots.gd")
 const Islands = preload("res://scripts/islands.gd")
+const Seasons = preload("res://scripts/seasons.gd")
+const Pets = preload("res://scripts/pets.gd")
+const Garden = preload("res://scripts/garden.gd")
 
-const EXPECTED_CHECKS := 99
+const EXPECTED_CHECKS := 137
 
 var failures := 0
 var checks := 0
@@ -32,6 +35,10 @@ func _process(_delta: float) -> bool:
 	_test_save_sanitize()
 	_test_daily()
 	_test_tasks()
+	_test_winter()
+	_test_pets()
+	_test_garden()
+	_test_style_shop()
 	_test_game_flow()
 	# Bir test betik hatasıyla yarıda kalırsa kontrol sayısı eksik kalır; bunu da hata sayarız.
 	if checks != EXPECTED_CHECKS:
@@ -397,3 +404,91 @@ func _test_tasks() -> void:
 	_check(d["tasks"]["date"] == "2026-12-19" and Rewards.tasks_done_count(d) == 0, "görev: ertesi gün yeni görevler")
 	var s := GameSave.sanitize({"daily": {"last": "dun", "streak": 5}, "tasks": {"date": "2026-12-18", "list": [{"id": "hile", "ilerleme": 9}, {"id": "zipla_20", "ilerleme": 999}]}})
 	_check(s["daily"]["last"] == "" and s["tasks"]["list"].size() == 1 and s["tasks"]["list"][0]["ilerleme"] == 20, "görev: bozuk kayıt temizlenir")
+
+
+func _test_winter() -> void:
+	var dec := {"year": 2026, "month": 12, "day": 21, "hour": 15}
+	var jan := {"year": 2027, "month": 1, "day": 1, "hour": 3}
+	var jun := {"year": 2027, "month": 6, "day": 1, "hour": 12}
+	_check(Seasons.is_winter(dec) and Seasons.is_winter(jan) and not Seasons.is_winter(jun), "kış: Aralık-Şubat kış, yaz değil")
+	_check(Seasons.season(dec) == "2026" and Seasons.season(jan) == "2026", "kış: Ocak hâlâ aynı kış sezonu")
+	_check(not Seasons.is_new_year_night(dec) and Seasons.is_new_year_night(jan) and Seasons.is_new_year_night({"year": 2026, "month": 12, "day": 31, "hour": 20}), "kış: yılbaşı gecesi 31 Aralık akşamından 1 Ocak sabahına")
+	_check(Seasons.new_year({"year": 2026, "month": 12, "day": 31, "hour": 20}) == 2027 and Seasons.new_year(jan) == 2027, "kış: kutlanan yıl doğru")
+	var d := GameSave.defaults()
+	var c0 := int(d["coins"])
+	var reward := 0
+	for i in Seasons.ORNAMENTS:
+		reward += Seasons.decorate(d, dec)
+	_check(Seasons.tree_done(d) and reward == Seasons.TREE_REWARD and d["coins"] == c0 + Seasons.TREE_REWARD, "kış: ağaç bitince ödül bir kez")
+	_check(Seasons.decorate(d, dec) == 0 and int(d["kis"]["agac"]) == Seasons.ORNAMENTS, "kış: bitmiş ağaca süs eklenmez")
+	reward = 0
+	for i in Seasons.SNOWMAN_STEPS + 2:
+		reward += Seasons.build_snowman(d, dec, 1)
+	_check(Seasons.snowman_stage(d, 1) == Seasons.SNOWMAN_STEPS and reward == Seasons.SNOWMAN_REWARD and Seasons.snowman_stage(d, 0) == 0, "kış: kardan adam ayrı ayrı yapılır, ödül bir kez")
+	_check(Seasons.build_snowman(d, dec, 9) == 0, "kış: olmayan yere kardan adam yapılmaz")
+	Seasons.decorate(d, {"year": 2027, "month": 12, "day": 2, "hour": 12})
+	_check(int(d["kis"]["agac"]) == 1 and Seasons.snowman_stage(d, 1) == 0, "kış: yeni kışta ağaç ve kardan adamlar baştan")
+	var s := GameSave.sanitize({"kis": {"sezon": "2026", "agac": 99, "kardan": [9, -3]}})
+	_check(s["kis"]["agac"] == Seasons.ORNAMENTS and s["kis"]["kardan"] == [Seasons.SNOWMAN_STEPS, 0, 0], "kış: bozuk kayıt sınırlanır")
+	var bad := GameSave.sanitize({"kis": "kar"})
+	_check(bad["kis"]["sezon"] == "" and bad["kis"]["agac"] == 0, "kış: anlamsız kayıt yok sayılır")
+
+
+func _test_pets() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 200
+	var t0 := 1_000_000
+	_check(Pets.adopt(d, "kedi", "#ffffff", "Pamuk", t0) and d["coins"] == 200 - Pets.ADOPT_PRICE, "hayvan: kedi sahiplenilir, altın düşer")
+	_check(not Pets.adopt(d, "ejderha", "#ffffff", "X", t0), "hayvan: bilinmeyen tür olmaz")
+	Pets.adopt(d, "tavsan", "zzz", "", t0)
+	_check(d["pets"][1]["renk"] == Pets.KINDS["tavsan"]["renkler"][0] and d["pets"][1]["ad"] != "", "hayvan: bozuk renk ve boş ada güzel varsayılan")
+	Pets.adopt(d, "kopek", "#aa7744", "Bulut", t0)
+	_check(d["pets"].size() == Pets.MAX_PETS and not Pets.can_adopt(d), "hayvan: en fazla 3 dost")
+	_check(Pets.fullness(d["pets"][0], t0) == 100.0 and Pets.is_hungry(d["pets"][0], t0 + 11 * 3600), "hayvan: zamanla acıkır")
+	_check(Pets.feed(d, 0, t0 + 3600) == "", "hayvan: mama yoksa beslenemez")
+	var c := int(d["coins"])
+	_check(Pets.buy_food(d, 5) and d["mama"] == 5 and d["coins"] == c - 5 * Pets.FOOD_PRICE, "hayvan: mama alınır")
+	_check(Pets.feed(d, 0, t0) == "", "hayvan: tok hayvan yemek istemez")
+	var food := Pets.feed(d, 0, t0 + 9 * 3600)
+	_check(food == "mama" and d["mama"] == 4 and Pets.fullness(d["pets"][0], t0 + 9 * 3600) == 25.0 + Pets.FOOD_FILL, "hayvan: mamayla doyar")
+	d["mama"] = 0
+	d["ambar"] = {"havuc": 1}
+	_check(Pets.feed(d, 1, t0 + 9 * 3600) == "havuc" and not d["ambar"].has("havuc"), "hayvan: tavşan bahçe havucunu yer")
+	_check(Pets.feed(d, 0, t0 + 20 * 3600) == "", "hayvan: kedi havuç yemez")
+	var s := GameSave.sanitize({"mama": 500, "pets": [{"tur": "kedi", "renk": "#123456", "ad": "Minnoş", "tok": 300, "zaman": 5, "evde": true}, {"tur": "dinozor"}, 7]})
+	_check(s["mama"] == Pets.MAX_FOOD and s["pets"].size() == 1 and s["pets"][0]["tok"] == 100.0 and s["pets"][0]["evde"], "hayvan: bozuk kayıt temizlenir")
+
+
+func _test_garden() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 100
+	d["plots"]["a1"] = GameSave.house_defaults()
+	d["plots"]["a1"]["dis"].append({"id": "tarla", "x": 0.0, "z": 0.0, "rot": 0.0})
+	d["plots"]["a1"]["dis"].append({"id": "cit", "x": 2.0, "z": 0.0, "rot": 0.0})
+	var t0 := 2_000_000
+	_check(not Garden.plant(d, "a1", 1, "havuc", t0) and not Garden.plant(d, "a1", 0, "elma", t0), "bahçe: tarla olmayan yere ya da bilinmeyen tohum ekilmez")
+	_check(Garden.plant(d, "a1", 0, "havuc", t0) and d["coins"] == 100 - Garden.PLANTS["havuc"]["tohum"], "bahçe: tohum alınıp ekilir")
+	_check(not Garden.plant(d, "a1", 0, "lale", t0), "bahçe: dolu tarlaya ikinci tohum ekilmez")
+	var item: Dictionary = d["plots"]["a1"]["dis"][0]
+	_check(Garden.stage(item, t0) == 0 and Garden.stage(item, t0 + 30) == 1 and Garden.harvest(d, "a1", 0, t0 + 30) == 0, "bahçe: büyümeden toplanmaz")
+	_check(Garden.water(d, "a1", 0, t0 + 30) and not Garden.water(d, "a1", 0, t0 + 31), "bahçe: bir kez sulanır")
+	var ready := t0 + int(Garden.PLANTS["havuc"]["sure"] * Garden.WATER_FACTOR)
+	_check(Garden.stage(item, ready) == 3 and Garden.remaining(item, ready) == 0, "bahçe: sulanınca daha çabuk olur")
+	_check(Garden.harvest(d, "a1", 0, ready) == 3 and d["ambar"]["havuc"] == 3 and not Garden.is_planted(item), "bahçe: ürün ambara gider, tarla boşalır")
+	var c := int(d["coins"])
+	_check(Garden.sell(d, "havuc", 2) == 8 and d["coins"] == c + 8 and d["ambar"]["havuc"] == 1, "bahçe: pazarda satılır")
+	_check(Garden.sell(d, "havuc", 5) == 4 and not d["ambar"].has("havuc") and Garden.sell_all(d) == 0, "bahçe: elde olandan fazlası satılmaz")
+	var s := GameSave.sanitize({"ambar": {"havuc": 5000, "elma": 3, "lale": -2}, "plots": {"a1": {"built": true, "dis": [{"id": "tarla", "x": 0, "z": 0, "ekin": "karpuz", "ekim": 10, "sulandi": true}, {"id": "tarla", "x": 3, "z": 0, "ekin": "zehir", "ekim": 5}]}}})
+	var dis: Array = s["plots"]["a1"]["dis"]
+	_check(s["ambar"] == {"havuc": Garden.MAX_STOCK} and dis[0]["ekin"] == "karpuz" and dis[0]["sulandi"] and not dis[1].has("ekin"), "bahçe: kayıt temizlenir, ekin korunur")
+
+
+func _test_style_shop() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 100
+	_check(AvatarData.is_free("sapka") and not AvatarData.is_free("tac") and not AvatarData.available("accessory", d["dolap"]).has("tac"), "giyim: taç parayla, şapka bedava")
+	_check(GameSave.buy_style(d, "tac") and d["coins"] == 100 - AvatarData.STYLE_ITEMS["tac"]["fiyat"] and AvatarData.available("accessory", d["dolap"]).has("tac"), "giyim: taç alınınca giyilebilir")
+	_check(not GameSave.buy_style(d, "tac") and not GameSave.buy_style(d, "orgu") and not GameSave.buy_style(d, "uzay_kaski"), "giyim: ikinci kez, parasız ya da olmayan şey alınmaz")
+	var s := GameSave.sanitize({"dolap": ["tac", "tac", "hile", 5, "kar"]})
+	_check(s["dolap"] == ["tac", "kar"], "giyim: dolap kaydı temizlenir")
+	_check(AvatarData.OPTIONS["desen"].has("kar") and AvatarData.label_of("duz") == "Düz", "giyim: desenler listede")

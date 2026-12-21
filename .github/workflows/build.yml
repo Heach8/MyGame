@@ -122,6 +122,7 @@ jobs:
           mkdir -p shots
           xvfb-run -a -s "-screen 0 1280x720x24" ./godot --path . --resolution 1280x720 --script res://tests/screenshot.gd -- "$PWD/shots" 2>&1 | tail -20
           xvfb-run -a -s "-screen 0 1280x720x24" ./godot --path . --resolution 1280x720 --script res://tests/karakter_onizleme.gd -- "$PWD/shots" 2>&1 | tail -20
+          xvfb-run -a -s "-screen 0 1280x720x24" ./godot --path . --resolution 1280x720 --script res://tests/yeni_ozellikler.gd -- "$PWD/shots/yeni" 2>&1 | tail -20
 
       - name: Ekran görüntülerini "ekran" dalına koy
         continue-on-error: true

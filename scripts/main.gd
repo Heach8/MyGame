@@ -22,6 +22,14 @@ const Rewards = preload("res://scripts/rewards.gd")
 const RewardsPanelScript = preload("res://scripts/rewards_panel.gd")
 const Islands = preload("res://scripts/islands.gd")
 const LunaparkScript = preload("res://scripts/lunapark.gd")
+const Seasons = preload("res://scripts/seasons.gd")
+const WinterScript = preload("res://scripts/winter.gd")
+const Pets = preload("res://scripts/pets.gd")
+const PetScript = preload("res://scripts/pet.gd")
+const PetPanelScript = preload("res://scripts/pet_panel.gd")
+const StylePanelScript = preload("res://scripts/style_shop_panel.gd")
+const Garden = preload("res://scripts/garden.gd")
+const GardenPanelScript = preload("res://scripts/garden_panel.gd")
 
 const START_MAP := "res://data/maps/baslangic.json"
 
@@ -51,6 +59,14 @@ var balloon  # balloon_game.gd (lunaparkta)
 var _on_luna := false
 var tasks_button: Button
 var _toast_box: VBoxContainer
+var env: Environment
+var sun: DirectionalLight3D
+var winter  # winter.gd (yalnız kışın)
+var pet_nodes: Array = []  # pet.gd, data["pets"] ile aynı sırada
+var pet_panel  # pet_panel.gd
+var style_panel  # style_shop_panel.gd
+var garden_panel  # garden_panel.gd
+var _field := []  # tohum ekilecek tarla: [arsa, sıra]
 
 
 func _ready() -> void:
@@ -76,9 +92,9 @@ func _ready() -> void:
 	player.global_position = Vector3(0, 0.2, 2)
 
 	var friends: Array = [
-		{"name": "Ela", "skin": "#ffe0c4", "hair": "#e8c06a", "hair_style": "atkuyrugu", "body": "#b48cff", "accessory": "fiyonk"},
+		{"name": "Ela", "skin": "#ffe0c4", "hair": "#e8c06a", "hair_style": "atkuyrugu", "body": "#b48cff", "accessory": "cicek_tac", "desen": "puantiye"},
 		{"name": "Deniz", "beden": "erkek", "skin": "#a86f4c", "hair": "#2a1d18", "hair_style": "kisa", "body": "#6ad08a", "pants": "#2a2a35", "accessory": "sapka"},
-		{"name": "Mira", "skin": "#d9a27a", "hair": "#d8483c", "hair_style": "topuz", "body": "#ffc23d", "eyes": "#3f8f5a", "accessory": "gozluk"},
+		{"name": "Mira", "skin": "#d9a27a", "hair": "#d8483c", "hair_style": "ikitopuz", "body": "#ffc23d", "eyes": "#3f8f5a", "accessory": "gozluk", "desen": "cizgili"},
 	]
 	for i in friends.size():
 		var npc = NpcScript.new()
@@ -105,6 +121,9 @@ func _ready() -> void:
 		lunapark.games[id].finished.connect(_on_game_finished.bind(id))
 		lunapark.games[id].exited.connect(_on_game_exited)
 	lunapark.ride_finished.connect(_on_ride_finished)
+
+	if Seasons.is_winter(Seasons.now()) or OS.has_feature("kis"):
+		start_winter(map_root)
 
 	coins = CoinsScript.new()
 	coins.player = player
@@ -178,6 +197,43 @@ func _ready() -> void:
 	rewards_panel.hide()
 	rewards_panel.closed.connect(_on_rewards_closed)
 
+	style_panel = StylePanelScript.new()
+	style_panel.name = "GiyimEkrani"
+	style_panel.data = save_data
+	ui.add_child(style_panel)
+	style_panel.hide()
+	style_panel.look_changed.connect(_on_style_changed)
+	style_panel.bought.connect(func(_id):
+		_event("kiyafet_al")
+		_update_coins())
+	style_panel.closed.connect(_on_panel_closed)
+
+	pet_panel = PetPanelScript.new()
+	pet_panel.name = "HayvanEkrani"
+	pet_panel.data = save_data
+	ui.add_child(pet_panel)
+	pet_panel.hide()
+	pet_panel.changed.connect(func():
+		GameSave.save(save_data)
+		_update_coins()
+		sync_pets())
+	pet_panel.adopted.connect(func(_i): _event("hayvan_al"))
+	pet_panel.fed.connect(func(_i): _event("besle"))
+	pet_panel.closed.connect(_on_panel_closed)
+
+	garden_panel = GardenPanelScript.new()
+	garden_panel.name = "BahceEkrani"
+	garden_panel.data = save_data
+	ui.add_child(garden_panel)
+	garden_panel.hide()
+	garden_panel.planted.connect(_on_planted)
+	garden_panel.sold.connect(func(_g):
+		_event("pazar_sat")
+		_update_coins())
+	garden_panel.closed.connect(_on_panel_closed)
+
+	sync_pets()
+
 	_toast_box = VBoxContainer.new()
 	_toast_box.name = "Bildirimler"
 	_toast_box.add_theme_constant_override("separation", 8)
@@ -201,6 +257,7 @@ func _ready() -> void:
 
 
 func _open_avatar_editor() -> void:
+	editor.owned = save_data["dolap"]
 	editor.open(player.look)
 	touch.hide()
 	avatar_button.hide()
@@ -272,11 +329,12 @@ func _build_environment() -> void:
 	env.fog_light_color = Color("d6f0fc")
 	env.fog_density = 0.004
 
+	self.env = env
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.name = "Gunes"
 	sun.rotation_degrees = Vector3(-52.0, 35.0, 0.0)
 	sun.light_color = Color("fff0d4")
@@ -334,6 +392,11 @@ func _decor_blocked(p: Vector2) -> bool:
 			return true
 	for id in Catalog.SHOPS:
 		if p.distance_to(Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"])) < 6.0:
+			return true
+	if p.distance_to(Vector2(WinterScript.TREE_POS.x, WinterScript.TREE_POS.z)) < 4.0:
+		return true
+	for sp in WinterScript.SNOWMAN_SPOTS:
+		if p.distance_to(Vector2(sp.x, sp.z)) < 2.2:
 			return true
 	return p.x > 8.0 and absf(p.y) < 4.5
 
@@ -442,6 +505,8 @@ func _coin_blocked(map_root: Node3D) -> Array:
 	for p in Plots.all():
 		out.append([Vector2(p["pos"].x, p["pos"].z), 8.6])
 	out.append_array(lunapark.blocked_areas())
+	if winter != null:
+		out.append_array(winter.blocked_areas())
 	return out
 
 
@@ -505,8 +570,20 @@ func _process(_delta: float) -> void:
 ## Oyuncunun durduğu yere göre ekranda çıkan düğmeler: [yazı, işlev, renk]
 func _context_actions() -> Array:
 	if inside:
-		return [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
+		var acts := [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
+		acts.append_array(_pet_actions())
+		return acts
 	var p: Vector3 = player.global_position
+	if winter != null:
+		for spot in winter.spots():
+			if Vector2(p.x, p.z).distance_to(_flat(spot[0])) < 2.6:
+				match spot[1]:
+					"agac":
+						return [[spot[3], _decorate_tree, Color("6ad08a")]]
+					"fisek":
+						return [[spot[3], _fireworks, Color("ff7aa8")]]
+					_:
+						return [[spot[3], _build_snowman.bind(spot[2]), Color("bfe3ff")]]
 	for spot in lunapark.spots():
 		if Vector2(p.x, p.z).distance_to(_flat(spot[0])) < 2.6:
 			match spot[1]:
@@ -518,7 +595,8 @@ func _context_actions() -> Array:
 					return [[spot[3], _open_tasks, Color("b48cff")]]
 	for id in Catalog.SHOPS:
 		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
-			return [["Mağazaya gir", _open_shop.bind(id), UiKit.SUN]]
+			var enter := {"giyim": "Dükkâna gir", "hayvan": "İçeri gir", "pazar": "Pazara gir"}
+			return [[enter.get(Catalog.SHOPS[id]["tur"], "Mağazaya gir"), _open_shop.bind(id), UiKit.SUN]]
 	for pid in houses:
 		var hn = houses[pid]
 		if hn.is_built() and Vector2(p.x, p.z).distance_to(_flat(hn.door_outside())) < 2.4:
@@ -533,8 +611,13 @@ func _context_actions() -> Array:
 			return [["Arsa: %d altın" % int(Plots.find(pid)["fiyat"]), _open_map.bind(pid), UiKit.SUN]]
 		if not hn.is_built():
 			return [["Ev kur", _open_house_panel, UiKit.GREEN]]
-		return [["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
-	return []
+		var field := _field_actions(hn)
+		if not field.is_empty():
+			return field
+		var acts := [["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.GREEN]]
+		acts.append_array(_pet_actions())
+		return acts
+	return _pet_actions()
 
 
 func _flat(v: Vector3) -> Vector2:
@@ -544,7 +627,16 @@ func _flat(v: Vector3) -> Vector2:
 func _open_shop(id: String) -> void:
 	_event("magaza")
 	_set_play(false)
-	shop_panel.open(id)
+	match str(Catalog.SHOPS[id]["tur"]):
+		"giyim":
+			style_panel.open(player.look)
+		"hayvan":
+			pet_panel.has_home = GameSave.any_built(save_data)
+			pet_panel.open()
+		"pazar":
+			garden_panel.open("pazar")
+		_:
+			shop_panel.open(id)
 
 
 func _on_panel_closed() -> void:
@@ -579,6 +671,7 @@ func _open_build(area: String) -> void:
 func _on_build_done() -> void:
 	_build_active = false
 	_set_play(true)
+	sync_pets()
 
 
 func _enter_house() -> void:
@@ -738,3 +831,178 @@ func _go_to_plot(pid: String) -> void:
 	player.teleport(hn.xform("dis") * Vector3(0, 0.3, -7.5), hn.outside_yaw() + PI)
 	rig.snap(hn.outside_yaw(), 12.0, 0.5)
 	_set_play(true)
+
+
+# ---------- kış ve yılbaşı ----------
+
+## Adaya kışı getirir (Aralık, Ocak, Şubat). fixed_dt: ekran görüntülerinde sabit tarih.
+func start_winter(map_root: Node3D, fixed_dt: Dictionary = {}) -> void:
+	if winter != null:
+		return
+	winter = WinterScript.new()
+	winter.data = save_data
+	winter.fixed_dt = fixed_dt
+	winter.env = env
+	winter.sun = sun
+	winter.target = player
+	add_child(winter)
+	winter.cover(map_root)
+
+
+func _decorate_tree() -> void:
+	var gold: int = winter.decorate()
+	_event("agac_sus")
+	if gold > 0:
+		toast("Yılbaşı ağacı pırıl pırıl! +%d altın" % gold)
+		_update_coins()
+	_action_key = "-"
+
+
+func _fireworks() -> void:
+	for i in 3:
+		var a := randf() * TAU
+		winter.launch(WinterScript.TREE_POS + Vector3(sin(a) * 5.0, 0, cos(a) * 5.0), randf_range(11.0, 16.0))
+	_event("havai_fisek")
+
+
+func _build_snowman(i: int) -> void:
+	var gold: int = winter.build_snowman(i)
+	if gold > 0:
+		_event("kardan_adam")
+		toast("Kardan adam hazır! +%d altın" % gold)
+		_update_coins()
+	else:
+		GameSave.save(save_data)
+	_action_key = "-"
+
+
+# ---------- evcil hayvanlar ----------
+
+## Evcil hayvanları kayda göre yeniden kurar: evde kalanlar evin içinde, diğerleri peşinden.
+func sync_pets() -> void:
+	for n in pet_nodes:
+		n.queue_free()
+	pet_nodes.clear()
+	var home_pid := ""
+	for pid in Plots.ids():
+		if houses[pid].is_built():
+			home_pid = pid
+			break
+	var followers := 0
+	for i in save_data["pets"].size():
+		var info: Dictionary = save_data["pets"][i]
+		var n = PetScript.new()
+		n.info = info
+		add_child(n)
+		if info["evde"] and not home_pid.is_empty():
+			var o: Vector3 = houses[home_pid].xform("ic").origin
+			n.home_rect = Rect2(o.x - 3.8, o.z - 2.8, 7.6, 5.6)
+			n.home_y = o.y + 0.02
+			for it in save_data["plots"][home_pid]["ic"]:
+				if it["id"] == "hayvan_yatagi":
+					n.bed = houses[home_pid].xform("ic") * Vector3(float(it["x"]), 0.18, float(it["z"]))
+			n.global_position = Vector3(o.x + randf_range(-2, 2), n.home_y, o.z + randf_range(-1.5, 1.5))
+		else:
+			n.index = followers
+			followers += 1
+			n.follow = player
+			n.global_position = player.global_position + Vector3(-1.0 + i * 0.9, 0, 1.4)
+		pet_nodes.append(n)
+
+
+## Oyuncu durunca yanındaki hayvan için düğmeler.
+func _pet_actions() -> Array:
+	if Vector2(player.velocity.x, player.velocity.z).length() > 0.5:
+		return []
+	var p := _flat(player.global_position)
+	for i in mini(pet_nodes.size(), save_data["pets"].size()):
+		var n = pet_nodes[i]
+		if p.distance_to(_flat(n.global_position)) < 2.4 and absf(n.global_position.y - player.global_position.y) < 2.0:
+			var nm := str(save_data["pets"][i]["ad"])
+			return [["Sev: " + nm, _love_pet.bind(i), Color("ff9ec4")], ["Besle", _feed_pet.bind(i), UiKit.GREEN]]
+	return []
+
+
+func _love_pet(i: int) -> void:
+	Pets.love(save_data, i)
+	pet_nodes[i].cheer()
+	_event("sev")
+
+
+func _feed_pet(i: int) -> void:
+	var pet: Dictionary = save_data["pets"][i]
+	var food := Pets.feed(save_data, i, Pets.now_unix())
+	if food.is_empty():
+		if Pets.fullness(pet, Pets.now_unix()) >= 95.0:
+			toast("%s şu an tok, sevgi istiyor!" % pet["ad"])
+		else:
+			toast("Mama kalmadı! Hayvan Dostları'ndan mama alabilirsin.")
+		return
+	pet_nodes[i].cheer()
+	toast(("%s bahçendeki havucu çok sevdi!" if food == "havuc" else "%s mamasını afiyetle yedi!") % pet["ad"])
+	_event("besle")
+
+
+func _on_style_changed(look: Dictionary) -> void:
+	AvatarData.save(look)
+	player.look = look
+	player.avatar.apply_look(look)
+
+
+# ---------- bahçe ----------
+
+## Oyuncunun yanındaki tarla için düğmeler (boşsa ek, büyüyorsa sula, olduysa topla).
+func _field_actions(hn) -> Array:
+	var list: Array = hn.h()["dis"]
+	var local: Vector2 = hn.to_local_xz("dis", player.global_position)
+	var now := Garden.now_unix()
+	for i in list.size():
+		var it: Dictionary = list[i]
+		if it["id"] != "tarla" or local.distance_to(Vector2(float(it["x"]), float(it["z"]))) > 1.7:
+			continue
+		match Garden.stage(it, now):
+			-1:
+				return [["Tohum ek", _open_seeds.bind(hn.pid, i), UiKit.GREEN], ["Bahçeyi düzenle", _open_build.bind("dis"), UiKit.SOFT]]
+			3:
+				return [["Topla: " + str(Garden.PLANTS[it["ekin"]]["ad"]), _harvest.bind(hn.pid, i), UiKit.SUN]]
+			_:
+				if not it.get("sulandi", false):
+					return [["Sula", _water.bind(hn.pid, i), Color("7fd4ff")]]
+	return []
+
+
+func _open_seeds(pid: String, i: int) -> void:
+	_field = [pid, i]
+	_set_play(false)
+	garden_panel.open("ek")
+
+
+func _on_planted(seed_id: String) -> void:
+	if _field.is_empty():
+		return
+	if Garden.plant(save_data, _field[0], _field[1], seed_id, Garden.now_unix()):
+		houses[_field[0]]._update_fields()
+		toast("%s ekildi! %s sonra toplayabilirsin." % [Garden.PLANTS[seed_id]["ad"], Garden.time_text(int(Garden.PLANTS[seed_id]["sure"]))])
+		_event("ek")
+		_update_coins()
+	garden_panel.hide()
+	_on_panel_closed()
+
+
+func _water(pid: String, i: int) -> void:
+	if Garden.water(save_data, pid, i, Garden.now_unix()):
+		houses[pid]._update_fields()
+		toast("Suladın! Daha çabuk büyüyecek.")
+		GameSave.save(save_data)
+	_action_key = "-"
+
+
+func _harvest(pid: String, i: int) -> void:
+	var it: Dictionary = save_data["plots"][pid]["dis"][i]
+	var plant_name: String = Garden.PLANTS[it["ekin"]]["ad"]
+	var n := Garden.harvest(save_data, pid, i, Garden.now_unix())
+	if n > 0:
+		houses[pid]._update_fields()
+		toast("+%d %s ambarına girdi! Manav Pazarı'nda satabilirsin." % [n, plant_name])
+		_event("hasat")
+	_action_key = "-"

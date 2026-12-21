@@ -2,6 +2,8 @@ extends RefCounted
 ## Altın kazanma kuralları: günlük hediye ve günlük görevler.
 ## Tarihler "YYYY-AA-GG" yazısıdır; testlerde istenen gün verilebilsin diye hep dışarıdan gelir.
 
+const Seasons = preload("res://scripts/seasons.gd")
+
 ## Art arda gelinen günlere göre hediye (7. günden sonra hep en büyüğü).
 const DAILY := [20, 30, 40, 50, 60, 80, 100]
 const TASKS_PER_DAY := 3  # adadaki görevler
@@ -20,6 +22,15 @@ const TASKS := {
 	"yerlestir_2": {"ad": "Evine 2 eşya yerleştir", "olay": "yerlestir", "hedef": 2, "odul": 25, "ev": true},
 	"eve_gir": {"ad": "Evine gir", "olay": "eve_gir", "hedef": 1, "odul": 10, "ev": true},
 	"boya": {"ad": "Evini boya", "olay": "boya", "hedef": 1, "odul": 15, "ev": true},
+	"kardan_adam": {"ad": "Meydanda kardan adam yap", "olay": "kardan_adam", "hedef": 1, "odul": 20, "kis": true},
+	"agac_sus": {"ad": "Yılbaşı ağacına 3 süs tak", "olay": "agac_sus", "hedef": 3, "odul": 15, "kis": true},
+	"kiyafet_al": {"ad": "Giyim ve Kuaför'den bir şey al", "olay": "kiyafet_al", "hedef": 1, "odul": 20},
+	"hayvan_al": {"ad": "Hayvan Dostları'ndan bir dost sahiplen", "olay": "hayvan_al", "hedef": 1, "odul": 30, "hayvansiz": true},
+	"besle": {"ad": "Dostunu besle", "olay": "besle", "hedef": 1, "odul": 15, "hayvan": true},
+	"sev_5": {"ad": "Dostunu 5 kere sev", "olay": "sev", "hedef": 5, "odul": 15, "hayvan": true},
+	"tohum_ek": {"ad": "Bahçendeki tarlaya tohum ek", "olay": "ek", "hedef": 1, "odul": 15, "ev": true},
+	"hasat": {"ad": "Bahçenden ürün topla", "olay": "hasat", "hedef": 1, "odul": 25, "ev": true},
+	"pazar_sat": {"ad": "Manav Pazarı'nda ürün sat", "olay": "pazar_sat", "hedef": 1, "odul": 15, "ev": true},
 	"balon_oyna": {"ad": "Balon Patlat oyna", "olay": "balon_oyna", "hedef": 1, "odul": 20, "luna": true},
 	"balon_30": {"ad": "30 balon patlat", "olay": "balon", "hedef": 30, "odul": 30, "luna": true},
 	"kostebek_oyna": {"ad": "Köstebek Vur oyna", "olay": "kostebek_oyna", "hedef": 1, "odul": 20, "luna": true},
@@ -81,10 +92,10 @@ static func ensure_tasks(data: Dictionary, day: String) -> void:
 	var t: Dictionary = data["tasks"]
 	if t["date"] == day and not t["list"].is_empty():
 		if not t["list"].any(func(x): return is_luna(x["id"])):
-			t["list"].append_array(_pick(_pool(data, true), LUNA_PER_DAY, hash(day + "luna")))
+			t["list"].append_array(_pick(_pool(data, true, day), LUNA_PER_DAY, hash(day + "luna")))
 		return
-	var list := _pick(_pool(data, false), TASKS_PER_DAY, hash(day))
-	list.append_array(_pick(_pool(data, true), LUNA_PER_DAY, hash(day + "luna")))
+	var list := _pick(_pool(data, false, day), TASKS_PER_DAY, hash(day))
+	list.append_array(_pick(_pool(data, true, day), LUNA_PER_DAY, hash(day + "luna")))
 	data["tasks"] = {"date": day, "list": list}
 
 
@@ -92,13 +103,21 @@ static func is_luna(id: String) -> bool:
 	return TASKS.has(id) and TASKS[id].get("luna", false)
 
 
-static func _pool(data: Dictionary, luna: bool) -> Array:
+static func _pool(data: Dictionary, luna: bool, day: String = "") -> Array:
 	var built := false
 	for pid in data["plots"]:
 		built = built or bool(data["plots"][pid]["built"])
+	var pets: bool = not data.get("pets", []).is_empty()
+	var winter := Seasons.is_winter(Seasons.from_day(day))
 	var pool := []
 	for id in TASKS:
 		if is_luna(id) != luna:
+			continue
+		if TASKS[id].get("kis", false) and not winter:
+			continue
+		if TASKS[id].get("hayvan", false) and not pets:
+			continue
+		if TASKS[id].get("hayvansiz", false) and pets:
 			continue
 		if TASKS[id].get("ev", false) and not built:
 			continue

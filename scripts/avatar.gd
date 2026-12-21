@@ -17,6 +17,8 @@ const HAIR_TEX := preload("res://assets/karakter/sac.png")
 const INFO_PATH := "res://assets/karakter/bilgi.json"
 
 const HAIR_STYLES := ["kisa", "uzun", "atkuyrugu", "topuz"]
+## Dükkândan alınan saç modelleri: modeldeki bir saçın üstüne kodla eklenen parçalar.
+const HAIR_BASE := {"ikitopuz": "kisa", "orgu": "kisa", "kivircik": "kisa"}
 const TOPS := ["tisort", "uzunkol", "kolsuz"]
 ## Alt giysi -> görünen mesh'ler. Etek ve elbisenin altında kısa bir şort (tayt) da var.
 const BOTTOMS := {
@@ -35,6 +37,10 @@ var _meshes := {}  # ad -> MeshInstance3D
 var _bones := {}  # ad -> kemik numarası
 var _info := {}
 var _acc_root: Node3D
+var _hair_root: Node3D
+var _pattern := ""
+var _accessory_for_hair := ""
+var _pattern_color := Color()
 
 var skin_mat: ShaderMaterial
 var eye_mat: ShaderMaterial
@@ -116,6 +122,8 @@ func setup(look: Dictionary) -> void:
 	attach.add_child(head)
 	_acc_root = Node3D.new()
 	attach.add_child(_acc_root)
+	_hair_root = Node3D.new()
+	attach.add_child(_hair_root)
 
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -141,7 +149,7 @@ func apply_look(raw: Dictionary) -> void:
 	skin_mat.set_shader_parameter("lip_color", _lip_color(skin))
 	eye_mat.set_shader_parameter("iris_color", Color(str(look["eyes"])))
 	hair_mat.albedo_color = hair
-	body_mat.albedo_color = Color(str(look["body"]))
+	_apply_pattern(str(look.get("desen", "duz")), Color(str(look["body"])))
 	pants_mat.albedo_color = Color(str(look["pants"]))
 	label.text = str(look["name"])
 	var girl: bool = str(look.get("beden", "kiz")) == "kiz"
@@ -151,11 +159,14 @@ func apply_look(raw: Dictionary) -> void:
 		if count >= 2:
 			m.set_blend_shape_value(0, 1.0 if girl else 0.0)
 			m.set_blend_shape_value(1, 0.0 if girl else 1.0)
-	if look["hair_style"] != _style:
+	if look["hair_style"] != _style or (_style == "kivircik" and look["accessory"] != _accessory):
 		_style = str(look["hair_style"])
+		_accessory_for_hair = str(look["accessory"])
+		var base: String = HAIR_BASE.get(_style, _style)
 		for s in HAIR_STYLES:
 			if _meshes.has("sac_" + s):
-				_meshes["sac_" + s].visible = s == _style
+				_meshes["sac_" + s].visible = s == base
+		_build_hair_extra(_style)
 	_apply_clothes(str(look.get("ust", "tisort")), str(look.get("alt", "pantolon")))
 	if look["accessory"] != _accessory:
 		_accessory = str(look["accessory"])
@@ -237,6 +248,240 @@ func _build_accessory(kind: String) -> void:
 				var lobe := _mesh(bow, MapBuilder.sphere(0.04, 12, 8), pink, Vector3(0.036 * side, 0, 0))
 				lobe.scale = Vector3(1.0, 0.7, 0.45)
 			_mesh(bow, MapBuilder.sphere(0.018, 8, 6), pink, Vector3(0, 0, 0.008))
+		"tac":
+			var gold := StandardMaterial3D.new()
+			gold.albedo_color = Color("ffcf33")
+			gold.metallic = 0.7
+			gold.roughness = 0.25
+			var crown := Node3D.new()
+			crown.position = Vector3(0, top[1] - 0.02, (front + back) * 0.5 - 0.01)
+			crown.rotation.x = -0.15
+			_acc_root.add_child(crown)
+			var band := _mesh(crown, MapBuilder.cyl(0.085, 0.08, 0.035, 24), gold, Vector3.ZERO)
+			band.scale = Vector3(1.0, 1.0, 1.1)
+			var gems := ["e35d5b", "5bb3ff", "ff7aa8", "6ad08a", "b48cff"]
+			for i in 5:
+				var a := -PI / 2.0 + (i - 2) * 0.5
+				var p := Vector3(cos(a) * 0.082, 0.04, -sin(a) * 0.09)
+				_mesh(crown, MapBuilder.cyl(0.0, 0.022, 0.06 if i == 2 else 0.045, 6), gold, p)
+				var gem := StandardMaterial3D.new()
+				gem.albedo_color = Color(gems[i])
+				gem.metallic = 0.3
+				gem.roughness = 0.1
+				gem.emission_enabled = true
+				gem.emission = gem.albedo_color
+				gem.emission_energy_multiplier = 0.4
+				_mesh(crown, MapBuilder.sphere(0.011, 8, 6), gem, Vector3(cos(a) * 0.088, 0.0, -sin(a) * 0.096))
+		"kedi_kulak":
+			var black := _cloth(Color("2a2a35"), 0.6)
+			var pink_in := _cloth(Color("ff9eb5"), 0.8)
+			var band := TorusMesh.new()
+			band.inner_radius = width * 0.5
+			band.outer_radius = width * 0.5 + 0.012
+			band.rings = 32
+			var b := _mesh(_acc_root, band, black, Vector3(0, top[1] - 0.075, 0.03))
+			b.rotation.z = PI / 2.0
+			b.scale = Vector3(0.6, 1.0, 1.0)
+			for side in [-1.0, 1.0]:
+				var ear := _mesh(_acc_root, MapBuilder.cyl(0.0, 0.055, 0.09, 4), black, Vector3(side * width * 0.3, top[1] + 0.01, 0.03))
+				ear.rotation = Vector3(0, PI / 4.0, side * -0.35)
+				ear.scale = Vector3(1.0, 1.0, 0.45)
+				var inner := _mesh(_acc_root, MapBuilder.cyl(0.0, 0.035, 0.06, 4), pink_in, Vector3(side * width * 0.3, top[1] + 0.005, 0.045))
+				inner.rotation = Vector3(0, PI / 4.0, side * -0.35)
+				inner.scale = Vector3(1.0, 1.0, 0.3)
+		"cicek_tac":
+			var colors := ["ff7aa8", "ffcf33", "ffffff", "b48cff", "ff8c42"]
+			var leaf := _cloth(Color("5cbf6e"), 0.7)
+			var c := Vector3(0, top[1] - 0.06, (front + back) * 0.5)
+			for i in 14:
+				var a := TAU * i / 14.0
+				var p := c + Vector3(sin(a) * width * 0.52, 0.02 * cos(a) - 0.012, cos(a) * (front - back) * 0.52)
+				if i % 2 == 0:
+					var fl := _mesh(_acc_root, MapBuilder.sphere(0.022, 8, 6), _cloth(Color(colors[(i / 2) % colors.size()]), 0.6), p)
+					fl.scale = Vector3(1.2, 0.7, 1.2)
+					_mesh(_acc_root, MapBuilder.sphere(0.009, 6, 4), _cloth(Color("ffd23f"), 0.5), p + Vector3(0, 0.012, 0))
+				else:
+					var l := _mesh(_acc_root, MapBuilder.sphere(0.016, 6, 4), leaf, p)
+					l.scale = Vector3(1.6, 0.5, 0.9)
+		"bere":
+			var knit := _cloth(Color("ff5c7a"), 0.95)
+			var cuff_m := _cloth(Color("fff8ee"), 0.95)
+			var cap := SphereMesh.new()
+			cap.radius = width * 0.58
+			cap.height = width * 0.62
+			cap.is_hemisphere = true
+			cap.radial_segments = 32
+			cap.rings = 12
+			var crown := _mesh(_acc_root, cap, knit, Vector3(0, top[1] - 0.1, (front + back) * 0.5 - 0.01))
+			crown.scale = Vector3(1.0, 1.15, 1.18)
+			var cuff := _mesh(_acc_root, MapBuilder.cyl(width * 0.59, width * 0.6, 0.04, 32), cuff_m, Vector3(0, top[1] - 0.1, (front + back) * 0.5 - 0.01))
+			cuff.scale = Vector3(1.0, 1.0, 1.18)
+			_mesh(_acc_root, MapBuilder.sphere(0.045, 12, 8), cuff_m, Vector3(0, top[1] + 0.07, (front + back) * 0.5 - 0.02))
+		"kulaklik":
+			var plastic := _cloth(Color("5bb3ff"), 0.4)
+			var soft := _cloth(Color("2a2a35"), 0.7)
+			var c := Vector3(0, mid[1] - 0.005, (front + back) * 0.5 - 0.005)
+			var half := width * 0.53
+			for i in 13:
+				var a := PI * i / 12.0
+				var p := c + Vector3(cos(a) * half, sin(a) * (top[1] - c.y + 0.02), 0)
+				var seg := _mesh(_acc_root, MapBuilder.box(Vector3(0.04, 0.02, 0.035)), plastic, p)
+				seg.rotation.z = a - PI / 2.0
+			for side in [-1.0, 1.0]:
+				var cup := _mesh(_acc_root, MapBuilder.cyl(0.042, 0.042, 0.035, 18), plastic, c + Vector3(side * (half - 0.005), -0.01, 0))
+				cup.rotation.z = PI / 2.0
+				var pad := _mesh(_acc_root, MapBuilder.cyl(0.036, 0.036, 0.012, 18), soft, c + Vector3(side * (half - 0.026), -0.01, 0))
+				pad.rotation.z = PI / 2.0
+		"gunes_gozluk":
+			var frame := MapBuilder.mat(Color("ff5fa2"), 0.3)
+			var lens := StandardMaterial3D.new()
+			lens.albedo_color = Color(0.1, 0.1, 0.16, 0.85)
+			lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			lens.metallic = 0.6
+			lens.roughness = 0.05
+			var lens_r := eye_gap * 0.46
+			for side in [-1.0, 1.0]:
+				var ring := TorusMesh.new()
+				ring.inner_radius = lens_r
+				ring.outer_radius = lens_r + 0.008
+				ring.rings = 24
+				var r := _mesh(_acc_root, ring, frame, eye + Vector3(eye_gap * 0.52 * side, 0.0, 0.035))
+				r.rotation.x = PI / 2.0
+				var glass := _mesh(_acc_root, MapBuilder.cyl(lens_r, lens_r, 0.004, 20), lens, eye + Vector3(eye_gap * 0.52 * side, 0.0, 0.035))
+				glass.rotation.x = PI / 2.0
+				var arm := _mesh(_acc_root, MapBuilder.box(Vector3(0.006, 0.006, 0.15)), frame, eye + Vector3(width * 0.49 * side, 0.008, -0.04))
+				arm.rotation.y = 0.04 * side
+			_mesh(_acc_root, MapBuilder.box(Vector3(eye_gap * 0.16, 0.008, 0.008)), frame, eye + Vector3(0, 0.01, 0.042))
+
+
+## Dükkândan alınan saç modellerinin ek parçaları (topuzlar, örgü, bukleler).
+func _build_hair_extra(style: String) -> void:
+	for child in _hair_root.get_children():
+		child.queue_free()
+	var top: Array = _info.get("kafa_tepe", [0.0, 0.23, 0.02])
+	var width: float = _info.get("kafa_genislik", 0.26)
+	var back: float = _info.get("kafa_arka", -0.15)
+	var front: float = _info.get("kafa_on", 0.17)
+	var ty: float = top[1]
+	match style:
+		"ikitopuz":
+			for side in [-1.0, 1.0]:
+				var bun := _mesh(_hair_root, MapBuilder.sphere(0.062, 16, 10), hair_mat, Vector3(side * width * 0.33, ty - 0.015, -0.01))
+				bun.scale = Vector3(1.0, 0.95, 1.0)
+				var tie := TorusMesh.new()
+				tie.inner_radius = 0.042
+				tie.outer_radius = 0.054
+				var t := _mesh(_hair_root, tie, _cloth(Color("ff5fa2"), 0.5), Vector3(side * width * 0.3, ty - 0.055, -0.01))
+				t.rotation.z = side * 0.5
+		"orgu":
+			var n := 10
+			for k in n:
+				var r := 0.042 - k * 0.0012
+				var x := (0.014 if k % 2 == 0 else -0.014)
+				var seg := _mesh(_hair_root, MapBuilder.sphere(r, 12, 8), hair_mat, Vector3(x, 0.02 - k * 0.05, back - 0.012 - k * 0.006))
+				seg.scale = Vector3(1.0, 1.25, 0.85)
+				seg.rotation.z = 0.5 if k % 2 == 0 else -0.5
+			_mesh(_hair_root, MapBuilder.sphere(0.024, 10, 6), _cloth(Color("ff5fa2"), 0.5), Vector3(0, 0.02 - n * 0.05 + 0.02, back - 0.012 - n * 0.006))
+			var tuft := _mesh(_hair_root, MapBuilder.cyl(0.03, 0.0, 0.07, 10), hair_mat, Vector3(0, 0.02 - n * 0.05 - 0.02, back - 0.012 - n * 0.006))
+			tuft.scale = Vector3(1, 1, 0.8)
+		"kivircik":
+			# kafanın üstünü ve arkasını saran bukleler (yüz açık kalır)
+			var c := Vector3(0, ty - 0.12, (front + back) * 0.5 - 0.01)
+			var count := 150
+			# şapka ve bere takılınca tepedeki bukleler şapkanın içinde kalır
+			var top_limit := 1.1
+			if ["bere", "sapka"].has(_accessory_for_hair):
+				top_limit = 0.15
+			elif ["tac", "kedi_kulak", "cicek_tac", "kulaklik"].has(_accessory_for_hair):
+				top_limit = 0.6
+			for i in count:
+				var yy := 1.0 - 2.0 * (i + 0.5) / count
+				var rr := sqrt(1.0 - yy * yy)
+				var a := i * 2.399963
+				var d := Vector3(cos(a) * rr, yy, sin(a) * rr)
+				if d.y < -0.25 or d.y > top_limit or (d.z > 0.25 and d.y < 0.55):
+					continue
+				var p := c + Vector3(d.x * width * 0.53, d.y * 0.125, d.z * (front - back) * 0.5)
+				var curl := _mesh(_hair_root, MapBuilder.sphere(0.032, 8, 6), hair_mat, p)
+				curl.scale = Vector3.ONE * (0.85 + MapBuilder.hash01(float(i), 2.0, 5) * 0.45)
+
+
+## Üst giysinin deseni: düzse yalnız renk, değilse desen dokusu (dokuyu çevreden yansıtır).
+func _apply_pattern(kind: String, color: Color) -> void:
+	if kind == _pattern and color == _pattern_color:
+		return
+	_pattern = kind
+	_pattern_color = color
+	if kind == "duz" or kind.is_empty():
+		body_mat.albedo_texture = null
+		body_mat.uv1_triplanar = false
+		body_mat.albedo_color = color
+		return
+	body_mat.albedo_color = Color.WHITE
+	body_mat.albedo_texture = pattern_texture(kind, color)
+	body_mat.uv1_triplanar = true
+	body_mat.uv1_triplanar_sharpness = 2.0
+	body_mat.uv1_scale = Vector3(4.5, 4.5, 4.5)
+	body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+## Desen dokusu (64 x 64, tekrarlanır): zemin giysinin rengi, desen beyaz ya da koyu.
+static func pattern_texture(kind: String, color: Color) -> ImageTexture:
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var mark := Color("ffffff") if color.get_luminance() < 0.62 else color.darkened(0.45)
+	if kind == "kalp":
+		mark = Color("ff3f7f") if color.get_luminance() > 0.45 and absf(color.h - 0.95) > 0.06 else Color("ffffff")
+	for y in n:
+		for x in n:
+			var on := false
+			var u := float(x) / n
+			var v := float(y) / n
+			match kind:
+				"cizgili":
+					on = (y % 16) < 6
+				"puantiye":
+					var off := 8.0 if (y / 16) % 2 == 1 else 0.0
+					var cx := fposmod(float(x) - off, 16.0) - 8.0
+					var cy := fposmod(float(y), 16.0) - 8.0
+					on = cx * cx + cy * cy < 16.0
+				"kareli":
+					var a := (x % 16) < 8
+					var b := (y % 16) < 8
+					if a and b:
+						img.set_pixel(x, y, color.lerp(mark, 0.75))
+						continue
+					on = a or b
+					if on:
+						img.set_pixel(x, y, color.lerp(mark, 0.35))
+						continue
+				"yildiz":
+					var cell := Vector2(fposmod(u * 2.0, 1.0) - 0.5, fposmod(v * 2.0, 1.0) - 0.5)
+					on = _in_star(cell * 2.6)
+				"kalp":
+					var hc := Vector2(fposmod(u * 2.0, 1.0) - 0.5, 0.5 - fposmod(v * 2.0, 1.0)) * 3.0
+					hc.y += 0.25
+					var q := hc.x * hc.x + hc.y * hc.y - 1.0
+					on = q * q * q - hc.x * hc.x * hc.y * hc.y * hc.y < 0.0
+				"kar":
+					var sc := Vector2(fposmod(u * 2.0, 1.0) - 0.5, fposmod(v * 2.0, 1.0) - 0.5)
+					var r := sc.length()
+					var ang := fposmod(atan2(sc.y, sc.x), PI / 3.0)
+					on = r < 0.36 and (absf(sin(ang)) * r < 0.035 or r < 0.06)
+					# satırlar arası şerit (kazak gibi)
+					if (y % 32) >= 30:
+						on = true
+			img.set_pixel(x, y, mark if on else color)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+static func _in_star(p: Vector2) -> bool:
+	var a := fposmod(atan2(p.x, p.y), TAU / 5.0) - TAU / 10.0
+	var r := p.length()
+	# beş köşeli yıldız: açıya göre değişen yarıçap
+	var edge := 0.38 / cos(absf(a) * 0.95) * (1.0 - absf(a) / (TAU / 10.0) * 0.55)
+	return r < edge
 
 
 # ---------- hareket
