@@ -18,8 +18,10 @@ const ITEMS := {
 	"kanepe": {"ad": "Kanepe", "fiyat": 80, "yer": "ic", "r": 1.0},
 	"tv": {"ad": "Televizyon", "fiyat": 90, "yer": "ic", "r": 0.7},
 	"akvaryum": {"ad": "Akvaryum", "fiyat": 120, "yer": "ic", "r": 0.55},
+	"hayvan_yatagi": {"ad": "Hayvan yatağı", "fiyat": 30, "yer": "ic", "r": 0.0},
 	# --- Bahçe Mağazası (dışarısı) ---
 	"cicek": {"ad": "Çiçekler", "fiyat": 10, "yer": "dis", "r": 0.0},
+	"tarla": {"ad": "Ekim tarlası", "fiyat": 20, "yer": "dis", "r": 0.0},
 	"cit": {"ad": "Çit", "fiyat": 10, "yer": "dis", "r": 0.0},
 	"kaya": {"ad": "Kaya", "fiyat": 15, "yer": "dis", "r": 0.85},
 	"lamba": {"ad": "Sokak lambası", "fiyat": 25, "yer": "dis", "r": 0.3},
@@ -31,10 +33,14 @@ const ITEMS := {
 	"havuz": {"ad": "Havuz", "fiyat": 100, "yer": "dis", "r": 1.6},
 }
 
-## Adadaki mağazalar: nerede durdukları ve ne sattıkları.
+## Adadaki mağazalar: nerede durdukları ve ne sattıkları. "tur" eşya mağazası değilse
+## (giyim, hayvan, pazar) kendi ekranı açılır.
 const SHOPS := {
-	"mobilya": {"ad": "Mobilya Mağazası", "yer": "ic", "x": -19.0, "z": -3.0, "duvar": "#f4e1ff", "tente": "#8c6bd1"},
-	"bahce": {"ad": "Bahçe Mağazası", "yer": "dis", "x": 19.0, "z": 3.0, "duvar": "#e6ffde", "tente": "#3f9a4e"},
+	"mobilya": {"ad": "Mobilya Mağazası", "yer": "ic", "tur": "esya", "x": -19.0, "z": -3.0, "duvar": "#f4e1ff", "tente": "#8c6bd1"},
+	"bahce": {"ad": "Bahçe Mağazası", "yer": "dis", "tur": "esya", "x": 19.0, "z": 3.0, "duvar": "#e6ffde", "tente": "#3f9a4e"},
+	"giyim": {"ad": "Giyim ve Kuaför", "yer": "", "tur": "giyim", "x": -14.0, "z": -22.0, "duvar": "#ffe3ec", "tente": "#ff5fa2"},
+	"hayvan": {"ad": "Hayvan Dostları", "yer": "", "tur": "hayvan", "x": 14.0, "z": -22.0, "duvar": "#fff1d6", "tente": "#f29e4c"},
+	"pazar": {"ad": "Manav Pazarı", "yer": "", "tur": "pazar", "x": 25.0, "z": -9.0, "duvar": "#fff9c4", "tente": "#e35d5b"},
 }
 
 ## Adadaki ilk haritadan gelen ve MapBuilder'ın zaten çizebildiği türler.
@@ -44,6 +50,8 @@ const MAP_KINDS := ["cicek", "kaya", "lamba", "bank", "cam", "agac", "havuz"]
 ## Mağazanın sattığı eşyalar, ucuzdan pahalıya.
 static func shop_items(shop: String) -> Array:
 	var out := []
+	if str(SHOPS[shop]["yer"]).is_empty():
+		return out
 	for id in ITEMS:
 		if ITEMS[id]["yer"] == SHOPS[shop]["yer"]:
 			out.append(id)
@@ -186,6 +194,21 @@ static func make(id: String, with_body: bool = true) -> Node3D:
 			for x in [-0.08, 0.08]:
 				_add(node, MapBuilder.sphere(0.035, 8, 6), _m("ffc23d", 0.3), Vector3(x, 1.0, 0.29))
 			_add(node, MapBuilder.box(Vector3(1.04, 0.06, 0.58)), _m("b48cff"), Vector3(0, 1.92, 0))
+		"tarla":
+			_add(node, MapBuilder.box(Vector3(1.8, 0.2, 1.8)), _m("6b4226", 1.0), Vector3(0, 0.1, 0))
+			_add(node, MapBuilder.box(Vector3(1.62, 0.04, 1.62)), _m("4f2f1a", 1.0), Vector3(0, 0.2, 0))
+			for z in [-0.92, 0.92]:
+				_add(node, MapBuilder.box(Vector3(1.96, 0.28, 0.14)), wood, Vector3(0, 0.14, z))
+			for x in [-0.92, 0.92]:
+				_add(node, MapBuilder.box(Vector3(0.14, 0.28, 1.7)), wood, Vector3(x, 0.14, 0))
+		"hayvan_yatagi":
+			var cushion := _m("ff9ec4", 1.0)
+			var bed := _add(node, MapBuilder.cyl(0.6, 0.62, 0.22, 24), _m("b48cff", 1.0), Vector3(0, 0.11, 0))
+			bed.scale = Vector3(1.0, 1.0, 0.85)
+			var inner := _add(node, MapBuilder.cyl(0.46, 0.46, 0.1, 24), cushion, Vector3(0, 0.2, 0))
+			inner.scale = Vector3(1.0, 1.0, 0.85)
+			var bone := _add(node, MapBuilder.box(Vector3(0.22, 0.04, 0.06)), white, Vector3(0.3, 0.26, 0.1))
+			bone.rotation.y = 0.6
 		"cit":
 			var paint := _m("ffffff")
 			for x in [-0.95, 0.0, 0.95]:
@@ -258,10 +281,18 @@ static func make_shop_building(shop: String) -> Node3D:
 	# vitrinde iki örnek eşya
 	var items := shop_items(shop)
 	for k in 2:
+		if items.is_empty():
+			break
 		var sample := make(items[(k * 5 + 3) % items.size()], false)
 		sample.scale = Vector3.ONE * 0.45
 		sample.position = Vector3(-2.0 + k * 4.0, 0.82, 2.2)
 		node.add_child(sample)
+	match str(s.get("tur", "")):
+		"giyim":
+			for k in 2:
+				_mannequin(node, Vector3(-2.0 + k * 4.0, 0.8, 2.15), ["ff7aa8", "5bb3ff"][k])
+		"pazar":
+			_market_stall(node)
 	# tabela
 	var sign_bg := _add(node, MapBuilder.box(Vector3(4.6, 0.75, 0.12)), _m("fffaf0"), Vector3(0, 3.0, 2.62))
 	sign_bg.position.y = 3.15
@@ -283,6 +314,34 @@ static func make_shop_building(shop: String) -> Node3D:
 	body.add_child(shape)
 	node.add_child(body)
 	return node
+
+
+## Giyim dükkânının vitrinindeki elbiseli manken.
+static func _mannequin(parent: Node3D, pos: Vector3, dress: String) -> void:
+	var n := Node3D.new()
+	n.position = pos
+	parent.add_child(n)
+	_add(n, MapBuilder.cyl(0.18, 0.2, 0.04, 16), _m("34405e"), Vector3(0, 0.02, 0))
+	_add(n, MapBuilder.cyl(0.02, 0.02, 0.3, 8), _m("34405e"), Vector3(0, 0.17, 0))
+	_add(n, MapBuilder.cyl(0.12, 0.3, 0.42, 18), _m(dress), Vector3(0, 0.5, 0))
+	_add(n, MapBuilder.cyl(0.1, 0.12, 0.26, 16), _m(dress), Vector3(0, 0.84, 0))
+	_add(n, MapBuilder.sphere(0.09, 12, 8), _m("f1e8d6"), Vector3(0, 1.08, 0))
+	_add(n, MapBuilder.cyl(0.13, 0.13, 0.03, 14), _m("ffcf33", 0.3), Vector3(0, 1.17, 0))
+
+
+## Pazarın önündeki meyve sebze kasaları.
+static func _market_stall(parent: Node3D) -> void:
+	var produce := ["ff8c42", "e53935", "ffcf33", "3f9a4e", "ff2e4d"]
+	for k in 4:
+		var crate := Node3D.new()
+		crate.position = Vector3(-2.3 + k * 1.55, 0, 3.3)
+		parent.add_child(crate)
+		_add(crate, MapBuilder.box(Vector3(1.2, 0.5, 0.8)), _m("c98b52"), Vector3(0, 0.45, 0))
+		for i in 6:
+			var r := 0.13 if k != 3 else 0.2
+			_add(crate, MapBuilder.sphere(r, 10, 7), _m(produce[k], 0.4), Vector3(-0.38 + (i % 3) * 0.38, 0.72 + (r - 0.13), -0.18 + (i / 3) * 0.36))
+		for x in [-0.55, 0.55]:
+			_add(crate, MapBuilder.box(Vector3(0.08, 0.2, 0.08)), _m("8a5a3b"), Vector3(x, 0.1, 0))
 
 
 static func _m(hex: String, roughness: float = 0.8) -> StandardMaterial3D:

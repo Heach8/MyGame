@@ -7,6 +7,9 @@ const Catalog = preload("res://scripts/catalog.gd")
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const Rewards = preload("res://scripts/rewards.gd")
 const Plots = preload("res://scripts/plots.gd")
+const Seasons = preload("res://scripts/seasons.gd")
+const Pets = preload("res://scripts/pets.gd")
+const Garden = preload("res://scripts/garden.gd")
 
 const SAVE_PATH := "user://oyun.json"
 const START_COINS := 150
@@ -33,8 +36,12 @@ static func defaults() -> Dictionary:
 		"coins": START_COINS,
 		"bag": {},  # eşya -> adet (satın alınmış, henüz yerleştirilmemiş)
 		"plots": {},  # sahip olunan arsalar: arsa -> ev (house_defaults biçiminde)
+		"dolap": [],  # Giyim ve Kuaför'den alınan aksesuar, saç modeli ve desenler
+		"ambar": {},  # bahçeden toplanan ürünler: ürün -> adet
 	}
 	out.merge(Rewards.defaults())
+	out.merge(Seasons.defaults())
+	out.merge(Pets.defaults())
 	return out
 
 
@@ -79,6 +86,14 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 				if n > 0:
 					out["bag"][str(id)] = n
 	Rewards.sanitize(raw, out)
+	Seasons.sanitize(raw, out)
+	Pets.sanitize(raw, out)
+	Garden.sanitize_stock(raw, out)
+	var closet = raw.get("dolap", [])
+	if typeof(closet) == TYPE_ARRAY:
+		for id in closet:
+			if AvatarData.STYLE_ITEMS.has(str(id)) and not out["dolap"].has(str(id)):
+				out["dolap"].append(str(id))
 	var plots = raw.get("plots", {})
 	if typeof(plots) == TYPE_DICTIONARY:
 		for pid in plots:
@@ -111,7 +126,10 @@ static func sanitize_house(house: Dictionary) -> Dictionary:
 			if not Catalog.ITEMS.has(id) or Catalog.ITEMS[id]["yer"] != area:
 				continue
 			var p := clamp_point(area, Vector2(float(item.get("x", 0)), float(item.get("z", 0))))
-			h[area].append({"id": id, "x": p.x, "z": p.y, "rot": wrapf(float(item.get("rot", 0)), 0.0, TAU)})
+			var entry := {"id": id, "x": p.x, "z": p.y, "rot": wrapf(float(item.get("rot", 0)), 0.0, TAU)}
+			if id == "tarla":
+				Garden.sanitize_tarla(item, entry)
+			h[area].append(entry)
 	return h
 
 
@@ -150,6 +168,24 @@ static func buy(data: Dictionary, id: String) -> bool:
 		return false
 	data["coins"] = int(data["coins"]) - int(Catalog.ITEMS[id]["fiyat"])
 	data["bag"][id] = int(data["bag"].get(id, 0)) + 1
+	return true
+
+
+# ---------- giyim ve kuaför ----------
+
+static func owns_style(data: Dictionary, id: String) -> bool:
+	return data["dolap"].has(id)
+
+
+## Dükkândan aksesuar, saç modeli ya da desen alır. Zaten varsa ya da altın yetmezse false.
+static func buy_style(data: Dictionary, id: String) -> bool:
+	if not AvatarData.STYLE_ITEMS.has(id) or owns_style(data, id):
+		return false
+	var price := int(AvatarData.STYLE_ITEMS[id]["fiyat"])
+	if int(data["coins"]) < price:
+		return false
+	data["coins"] = int(data["coins"]) - price
+	data["dolap"].append(id)
 	return true
 
 

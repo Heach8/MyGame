@@ -20,12 +20,14 @@ const SECTIONS := [
 	["eyes", "Göz rengi"],
 	["ust", "Üst giysi"],
 	["body", "Üst rengi (elbise de bu renk)"],
+	["desen", "Üst deseni"],
 	["alt", "Alt giysi"],
 	["pants", "Alt rengi"],
 	["accessory", "Aksesuar"],
 ]
 
 var look: Dictionary = {}
+var owned: Array = []  # Giyim ve Kuaför'den alınanlar (GameSave "dolap")
 var _buttons: Array = []  # [anahtar, değer, Button]
 var _name_edit: LineEdit
 var _custom: Dictionary = {}  # anahtar -> "+" palet düğmesi
@@ -86,6 +88,9 @@ func _ready() -> void:
 	scroll.add_child(list)
 	for section in SECTIONS:
 		_add_section(list, str(section[0]), str(section[1]))
+	var hint := _label("Yeni saç modelleri, aksesuarlar ve desenler adadaki Giyim ve Kuaför dükkânında!", 18, true)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(hint)
 
 	var done := Button.new()
 	done.text = "Hazır!"
@@ -116,7 +121,7 @@ func _add_section(parent: Control, key: String, title: String) -> void:
 			b.custom_minimum_size = Vector2(52, 52)
 			b.tooltip_text = str(value)
 		else:
-			b.text = str(AvatarData.LABELS.get(value, value))
+			b.text = AvatarData.label_of(str(value))
 			b.custom_minimum_size = Vector2(0, 52)
 			b.add_theme_font_size_override("font_size", 20)
 		b.pressed.connect(_on_pick.bind(key, str(value)))
@@ -216,6 +221,7 @@ func _refresh() -> void:
 		var key := str(entry[0])
 		var value := str(entry[1])
 		var b: Button = entry[2]
+		b.visible = AvatarData.is_free(value) or owned.has(value)
 		var selected := str(look.get(key, "")) == value
 		if COLOR_KEYS.has(key):
 			_style_button(b, Color(value), selected, 26)

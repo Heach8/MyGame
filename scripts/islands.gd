@@ -143,6 +143,7 @@ static func _build_island(parent: Node3D, island_name: String, c: Vector2, main:
 	var gi := MeshInstance3D.new()
 	gi.mesh = grass_mesh
 	gi.material_override = gm
+	gi.add_to_group("cimen")
 	root.add_child(gi)
 	var si := MeshInstance3D.new()
 	si.mesh = sand_mesh
