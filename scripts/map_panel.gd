@@ -8,6 +8,7 @@ signal go_to(pid: String)
 signal closed
 
 const Plots = preload("res://scripts/plots.gd")
+const HouseTypes = preload("res://scripts/house_types.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
@@ -186,7 +187,7 @@ class MapView:
 		if pos == Vector2.INF:
 			return
 		var best := ""
-		var best_d := 14.0 * _scale()
+		var best_d := Plots.HALF * 1.4 * _scale()
 		for p in Plots.all():
 			var d := pos.distance_to(_to_screen(p["pos"]))
 			if d < best_d:
@@ -225,12 +226,13 @@ class MapView:
 			var col := Color("6ad08a") if owned else Color("ffffff")
 			var xf := Transform2D(-float(p["yaw"]), _to_screen(p["pos"]))
 			draw_set_transform_matrix(xf)
-			var half := 6.0 * s
+			var half := Plots.HALF * s
 			draw_rect(Rect2(-half, -half, half * 2, half * 2), col)
 			var border := UiKit.SUN if pid == owner_panel.selected else Color("1f2a44")
 			draw_rect(Rect2(-half, -half, half * 2, half * 2), border, false, 4.0 if pid == owner_panel.selected else 2.0)
 			if owned and data["plots"][pid]["built"]:
-				draw_rect(Rect2(-2.7 * s, 0.4 * s, 5.4 * s, 4.4 * s), Color(data["plots"][pid]["roof"]))
+				var fp := HouseTypes.footprint(str(data["plots"][pid].get("tip", "sirin")))
+				draw_rect(Rect2(fp.position * s, fp.size * s), Color(data["plots"][pid]["roof"]))
 			draw_set_transform_matrix(Transform2D())
 			var label := "Senin" if owned else str(p["fiyat"])
 			_text(font, _to_screen(p["pos"]) + Vector2(0, 7), label, 20)

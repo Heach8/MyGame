@@ -17,6 +17,7 @@ var dist_target := 10.0
 var camera: Camera3D
 var _look := Vector3.ZERO
 var _drag_index := -1
+var hold := false  # düzenleme ekranında eşya sürüklenirken kamera dönmesin
 
 
 func _ready() -> void:
@@ -41,7 +42,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag_index = touch.index
 		elif not touch.pressed and touch.index == _drag_index:
 			_drag_index = -1
-	elif drag != null and drag.index == _drag_index:
+	elif drag != null and drag.index == _drag_index and not hold:
 		yaw -= drag.relative.x * 0.008
 		pitch_target = clampf(pitch_target + drag.relative.y * 0.005, 0.05, 1.25)
 	elif wheel != null and wheel.pressed:

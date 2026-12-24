@@ -67,6 +67,34 @@ static func shop_door(shop: String) -> Vector3:
 	return pos + dir * 3.4
 
 
+static var _feet := {}
+
+
+## Eşyanın yerde kapladığı yer (genişlik x, derinlik z), döndürülmeden. Modelden bir kez ölçülür.
+static func footprint(id: String) -> Vector2:
+	if _feet.has(id):
+		return _feet[id]
+	var n := make(id, false)
+	var box := AABB()
+	var first := true
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var xf := Transform3D.IDENTITY
+		var p: Node = m
+		while p != null and p != n:
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		var b := xf * m.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	n.free()
+	var out := Vector2(maxf(box.size.x, 0.3), maxf(box.size.z, 0.3))
+	_feet[id] = out
+	return out
+
+
 ## Eşyanın modeli. with_body: çarpışma eklensin mi (önizlemede gerekmez).
 static func make(id: String, with_body: bool = true) -> Node3D:
 	if MAP_KINDS.has(id):

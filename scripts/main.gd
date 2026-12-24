@@ -49,6 +49,7 @@ var shop_panel  # shop_panel.gd
 var house_panel  # house_panel.gd
 var build  # build_mode.gd
 var inside := false  # oyuncu evin içinde mi
+var floor_area := "ic"  # evin içindeyken hangi katta: "ic" alt kat, "ic2" üst kat
 var coin_label: Label
 var action_box: HBoxContainer
 var _action_key := ""
@@ -108,6 +109,7 @@ func _ready() -> void:
 		hn.data = save_data
 		hn.pid = pid
 		hn.owner_name = str(player.look.get("name", ""))
+		hn.viewer = player
 		add_child(hn)
 		houses[pid] = hn
 	house = houses[Plots.ids()[0]]
@@ -164,6 +166,7 @@ func _ready() -> void:
 	build.name = "DuzenlemeEkrani"
 	build.data = save_data
 	build.house = house
+	build.rig = rig
 	ui.add_child(build)
 	build.hide()
 	build.done.connect(_on_build_done)
@@ -388,7 +391,7 @@ func _clear_map(map_root: Node3D) -> void:
 
 func _decor_blocked(p: Vector2) -> bool:
 	for pl in Plots.all():
-		if p.distance_to(Vector2(pl["pos"].x, pl["pos"].z)) < 10.0:
+		if Plots.contains(pl, p, 1.5):
 			return true
 	for id in Catalog.SHOPS:
 		if p.distance_to(Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"])) < 6.0:
@@ -503,7 +506,7 @@ func _coin_blocked(map_root: Node3D) -> Array:
 	for id in Catalog.SHOPS:
 		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
 	for p in Plots.all():
-		out.append([Vector2(p["pos"].x, p["pos"].z), 8.6])
+		out.append([Vector2(p["pos"].x, p["pos"].z), Plots.HALF * 1.45])
 	out.append_array(lunapark.blocked_areas())
 	if winter != null:
 		out.append_array(winter.blocked_areas())
@@ -570,8 +573,18 @@ func _process(_delta: float) -> void:
 ## Oyuncunun durduğu yere göre ekranda çıkan düğmeler: [yazı, işlev, renk]
 func _context_actions() -> Array:
 	if inside:
-		var acts := [["Dışarı çık", _exit_house, UiKit.SOFT], ["Evi düzenle", _open_build.bind("ic"), UiKit.SUN]]
-		acts.append_array(_pet_actions())
+		var acts := []
+		if floor_area == "ic":
+			acts.append(["Dışarı çık", _exit_house, UiKit.SOFT])
+		if house.has_upstairs():
+			var p0: Vector3 = player.global_position
+			if floor_area == "ic" and _flat(p0).distance_to(_flat(house.stair_bottom())) < 2.2:
+				acts.append(["Üst kata çık", _go_floor.bind("ic2"), Color("b48cff")])
+			elif floor_area == "ic2" and _flat(p0).distance_to(_flat(house.stair_top())) < 2.4:
+				acts.append(["Aşağı in", _go_floor.bind("ic"), Color("b48cff")])
+		acts.append(["Evi düzenle", _open_build.bind(floor_area), UiKit.SUN])
+		if floor_area == "ic":
+			acts.append_array(_pet_actions())
 		return acts
 	var p: Vector3 = player.global_position
 	if winter != null:
@@ -649,12 +662,19 @@ func _open_house_panel() -> void:
 		build.hide()
 	else:
 		_set_play(false)
+	if not inside:
+		# evin önüne geç ve uzaktan bak: büyük evler denenirken oyuncu duvarın içinde kalmasın
+		player.teleport(house.xform("dis") * Vector3(-4.0, 0.2, -8.0), house.outside_yaw() + PI)
+		rig.snap(house.outside_yaw() - 0.55, 26.0, 0.5)
 	house_panel.house = house
 	house_panel.open()
 
 
 func _on_house_panel_done() -> void:
 	_event("ev_kur" if house_panel.just_built else "boya")
+	_update_coins()
+	if inside:
+		player.limit_rect = house.floor_limit(floor_area)
 	if _build_active:
 		build.open(build.area)
 	else:
@@ -676,9 +696,9 @@ func _on_build_done() -> void:
 
 func _enter_house() -> void:
 	inside = true
+	floor_area = "ic"
 	_event("eve_gir")
-	var o: Vector3 = house.xform("ic").origin
-	player.limit_rect = Rect2(o.x - 4.6, o.z - 3.6, 9.2, 7.2)
+	player.limit_rect = house.floor_limit("ic")
 	player.teleport(house.door_inside(), PI)
 	rig.snap(0.0, 9.0, 0.8)
 	_action_key = "-"
@@ -686,9 +706,22 @@ func _enter_house() -> void:
 
 func _exit_house() -> void:
 	inside = false
+	floor_area = "ic"
 	player.limit_rect = Rect2()
-	player.teleport(house.xform("dis") * Vector3(0, 0.2, -1.0), house.outside_yaw())
+	player.teleport(house.door_outside() + Vector3(0, 0.2, 0), house.outside_yaw())
 	rig.snap(house.outside_yaw(), 10.0, 0.42)
+	_action_key = "-"
+
+
+## Merdivenle üst kata çıkar ya da alt kata iner.
+func _go_floor(area: String) -> void:
+	floor_area = area
+	player.limit_rect = house.floor_limit(area)
+	if area == "ic2":
+		player.teleport(house.stair_top(), PI / 2.0)
+	else:
+		player.teleport(house.stair_bottom(), PI)
+	rig.snap(0.0, 9.0, 0.8)
 	_action_key = "-"
 
 
@@ -819,6 +852,7 @@ func _on_plot_bought(pid: String) -> void:
 func _go_to_plot(pid: String) -> void:
 	if inside:
 		inside = false
+		floor_area = "ic"
 		player.limit_rect = Rect2()
 	if pid == "lunapark":
 		var gate: Vector3 = lunapark.to_global(Vector3(lunapark.gate_x - 3.0, 0.3, 0))
@@ -828,7 +862,7 @@ func _go_to_plot(pid: String) -> void:
 		return
 	var hn = houses[pid]
 	house = hn
-	player.teleport(hn.xform("dis") * Vector3(0, 0.3, -7.5), hn.outside_yaw() + PI)
+	player.teleport(hn.xform("dis") * Vector3(0, 0.3, -Plots.HALF - 1.5), hn.outside_yaw() + PI)
 	rig.snap(hn.outside_yaw(), 12.0, 0.5)
 	_set_play(true)
 
@@ -896,7 +930,7 @@ func sync_pets() -> void:
 		add_child(n)
 		if info["evde"] and not home_pid.is_empty():
 			var o: Vector3 = houses[home_pid].xform("ic").origin
-			n.home_rect = Rect2(o.x - 3.8, o.z - 2.8, 7.6, 5.6)
+			n.home_rect = houses[home_pid].floor_limit("ic").grow(-0.8)
 			n.home_y = o.y + 0.02
 			for it in save_data["plots"][home_pid]["ic"]:
 				if it["id"] == "hayvan_yatagi":

@@ -11,8 +11,9 @@ const Islands = preload("res://scripts/islands.gd")
 const Seasons = preload("res://scripts/seasons.gd")
 const Pets = preload("res://scripts/pets.gd")
 const Garden = preload("res://scripts/garden.gd")
+const HouseTypes = preload("res://scripts/house_types.gd")
 
-const EXPECTED_CHECKS := 137
+const EXPECTED_CHECKS := 161
 
 var failures := 0
 var checks := 0
@@ -30,6 +31,8 @@ func _process(_delta: float) -> bool:
 	_test_character()
 	_test_shop()
 	_test_house()
+	_test_house_types()
+	_test_tv_placement()
 	_test_islands()
 	_test_plots()
 	_test_save_sanitize()
@@ -47,6 +50,25 @@ func _process(_delta: float) -> bool:
 	print("Testler bitti: %d kontrol, %d hata" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 	return false
+
+
+func _touch(target: Node, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = 0
+	e.position = pos
+	e.pressed = pressed
+	target._unhandled_input(e)
+	target.get_viewport().get_camera_3d().get_parent()._unhandled_input(e)
+
+
+func _drag(target: Node, rig: Node, from: Vector2, to: Vector2) -> void:
+	for k in 6:
+		var e := InputEventScreenDrag.new()
+		e.index = 0
+		e.position = from.lerp(to, (k + 1) / 6.0)
+		e.relative = (to - from) / 6.0
+		rig._unhandled_input(e)
+		target._unhandled_input(e)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -143,10 +165,10 @@ func _test_house() -> void:
 	var hi: Array = d["plots"]["a1"]["ic"]
 	_check(i == 0 and hi[0]["x"] == 1.0 and GameSave.bag_count(d, "kanepe") == 0, "ev: eşya konur, ızgaraya oturur, çantadan çıkar")
 	_check(GameSave.place(d, "a1", "ic", "kanepe", Vector2.ZERO) == -1, "ev: çantada olmayan eşya konamaz")
-	_check(GameSave.place(d, "a1", "dis", "agac", Vector2(0, 3)) == -1, "ev: bahçede evin üstüne konamaz")
+	_check(GameSave.place(d, "a1", "dis", "agac", Vector2(0, 6)) == -1, "ev: bahçede evin üstüne konamaz")
 	GameSave.place(d, "a1", "dis", "agac", Vector2(40, -40))
 	var t: Dictionary = d["plots"]["a1"]["dis"][0]
-	_check(t["x"] == 6.0 and t["z"] == -6.0, "ev: arsanın dışına taşan eşya sınıra çekilir")
+	_check(t["x"] == 10.0 and t["z"] == -10.0, "ev: arsanın dışına taşan eşya sınıra çekilir")
 	GameSave.rotate_item(d, "a1", "ic", 0)
 	_check(is_equal_approx(float(hi[0]["rot"]), PI / 2.0), "ev: eşya döner")
 	_check(GameSave.nearest(d, "a1", "ic", Vector2(1.3, -0.6)) == 0 and GameSave.nearest(d, "a1", "ic", Vector2(-4, 3)) == -1, "ev: dokunulan yerdeki eşya bulunur")
@@ -155,6 +177,55 @@ func _test_house() -> void:
 	_check(GameSave.pick_up(d, "a1", "ic", 0) and hi.is_empty() and GameSave.bag_count(d, "kanepe") == 1, "ev: kaldırılan eşya çantaya döner")
 	d["coins"] = 10
 	_check(not GameSave.buy_plot(d, "a2") and not GameSave.owns(d, "a2"), "arsa: altın yetmezse alınamaz")
+
+
+func _test_house_types() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 2000
+	GameSave.buy_plot(d, "a2")
+	var c0 := int(d["coins"])
+	_check(GameSave.build_house(d, "a2", "genis") and d["coins"] == c0 - 250 and GameSave.house_tip(d, "a2") == "genis", "ev çeşidi: Geniş Ev altınla kurulur")
+	_check(not GameSave.build_house(d, "a2", "villa"), "ev çeşidi: kurulu eve ikinci kez ev kurulmaz")
+	_check(not GameSave.upgrade_house(d, "a2", "sirin"), "ev çeşidi: küçük eve geri dönülmez")
+	var c1 := int(d["coins"])
+	_check(GameSave.upgrade_house(d, "a2", "iki_katli") and d["coins"] == c1 - 200, "ev çeşidi: büyük eve geçince yalnız fark ödenir")
+	GameSave.buy_plot(d, "a3")
+	d["coins"] = 100
+	_check(not GameSave.build_house(d, "a3", "villa") and GameSave.build_house(d, "a3", "sirin") and d["coins"] == 100, "ev çeşidi: altın yetmezse villa olmaz, Şirin Ev bedava")
+	GameSave.buy(d, "sandalye")
+	_check(GameSave.place(d, "a3", "ic2", "sandalye", Vector2.ZERO) == -1, "ev çeşidi: tek katlı evin üst katına eşya konamaz")
+	_check(GameSave.place(d, "a2", "ic2", "sandalye", Vector2(3, 2)) == 0, "ev çeşidi: iki katlı evin üst katına mobilya konur")
+	var ok := true
+	for t in HouseTypes.ORDER:
+		var info := HouseTypes.info(t)
+		var fp := HouseTypes.footprint(t)
+		if not GameSave.GARDEN_RECT.encloses(fp) or HouseTypes.partitions(t, 0).size() + 1 > int(info["oda"]):
+			ok = false
+		if HouseTypes.has_stairs(t) and not Rect2(-HouseTypes.half(t), HouseTypes.half(t) * 2.0).encloses(HouseTypes.stair_rect(t)):
+			ok = false
+	_check(ok, "ev çeşidi: her ev arsaya sığar, merdiven evin içinde")
+	_check(not GameSave.is_free_spot("ic", Vector2(2.0, -2.0), "genis", "sandalye"), "ev çeşidi: oda duvarının üstüne eşya konamaz")
+	_check(not GameSave.is_free_spot("ic", HouseTypes.stair_rect("villa").get_center(), "villa", "sandalye"), "ev çeşidi: merdivenin üstüne eşya konamaz")
+
+
+## Beren televizyonu istediği yere koyamamıştı: arkasını duvara dayayabilmeli, yanına taşınabilmeli.
+func _test_tv_placement() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 1000
+	GameSave.buy_plot(d, "a1")
+	GameSave.build_house(d, "a1", "sirin")
+	GameSave.buy(d, "tv")
+	var half := HouseTypes.half("sirin")
+	var i := GameSave.place(d, "a1", "ic", "tv", Vector2(0, -50))
+	var tv: Dictionary = d["plots"]["a1"]["ic"][i]
+	var depth := Catalog.footprint("tv").y
+	_check(i == 0 and absf(float(tv["z"]) - depth / 2.0 + half.y) < 0.12, "televizyon: arka duvara dayanır (arada boşluk kalmaz)")
+	_check(GameSave.move(d, "a1", "ic", 0, Vector2(0.5, -50)) and float(tv["x"]) == 0.5, "televizyon: yarım metre yana kaydırılabilir")
+	_check(GameSave.nearest(d, "a1", "ic", Vector2(1.0, float(tv["z"])), 0.9, 0) == -1, "televizyon: taşırken kendisi yeniden seçilmez")
+	_check(GameSave.nearest(d, "a1", "ic", Vector2(1.1, float(tv["z"]))) == 0, "televizyon: geniş ekranın kenarına dokununca da seçilir")
+	_check(GameSave.rotate_item(d, "a1", "ic", 0) and float(tv["z"]) - Catalog.footprint("tv").x / 2.0 >= -half.y - 0.01, "televizyon: döndürünce duvarın içine girmez")
+	GameSave.move(d, "a1", "ic", 0, Vector2(-50, 0))
+	_check(absf(float(tv["x"]) - depth / 2.0 + half.x) < 0.12, "televizyon: döndürülüp yan duvara dayanır")
 
 
 func _test_islands() -> void:
@@ -173,13 +244,24 @@ func _test_islands() -> void:
 
 func _test_plots() -> void:
 	var all := Plots.all()
-	_check(all.size() >= 10 and Plots.find("a1")["pos"] == Vector3(0, 0, 20), "arsa: en az 10 arsa var, ilk arsa eski yerinde")
+	_check(all.size() >= 10 and Plots.find("a1")["pos"] == Vector3(0, 0, 25) and Plots.HALF >= 10.0, "arsa: en az 10 arsa var, arsalar 20 x 20 metre")
 	var overlap := false
 	for x in all:
 		for y in all:
-			if x["id"] < y["id"] and Vector2(x["pos"].x, x["pos"].z).distance_to(Vector2(y["pos"].x, y["pos"].z)) < 17.0:
-				overlap = true
-	_check(not overlap, "arsa: arsalar birbirine girmiyor")
+			if x["id"] < y["id"]:
+				var cx: Array = Plots.corners(Vector2(x["pos"].x, x["pos"].z), float(x["yaw"]), 1.0)
+				var cy: Array = Plots.corners(Vector2(y["pos"].x, y["pos"].z), float(y["yaw"]), 1.0)
+				if Geometry2D.intersect_polygons(PackedVector2Array(cx), PackedVector2Array(cy)).size() > 0:
+					overlap = true
+	_check(not overlap, "arsa: arsalar birbirine girmiyor (aralarında yol payı var)")
+	var clear := true
+	for p in all:
+		for sid in Catalog.SHOPS:
+			if Plots.contains(p, Vector2(Catalog.SHOPS[sid]["x"], Catalog.SHOPS[sid]["z"]), 4.0):
+				clear = false
+		if Plots.contains(p, Vector2.ZERO, 6.0) or Plots.contains(p, Vector2(0, -13), 3.0):
+			clear = false
+	_check(clear, "arsa: arsalar mağazalara, meydana ve yılbaşı ağacına taşmıyor")
 	var prices := all.map(func(p): return int(p["fiyat"]))
 	_check(prices.min() < prices.max() and prices.min() <= 250, "arsa: fiyatlar yere göre farklı, en ucuzu ulaşılabilir")
 	var shore := Vector2(0, Islands.main_radius(0.0) - 10.0)
@@ -188,16 +270,18 @@ func _test_plots() -> void:
 	_check(sea > inland and Plots.price_info(shore)["ozellik"].has("Deniz kenarı"), "arsa: deniz kenarı daha pahalı")
 	var inside_island := true
 	for p in all:
-		var xf := Plots.garden_xform(p["id"])
-		for corner in [Vector3(-6, 0, -6), Vector3(6, 0, -6), Vector3(-6, 0, 6), Vector3(6, 0, 6)]:
-			var w: Vector3 = xf * corner
-			if Islands.coast_distance(Vector2(w.x, w.z)) < 1.0:
+		for c in Plots.corners(Vector2(p["pos"].x, p["pos"].z), float(p["yaw"])):
+			if Islands.coast_distance(c) < 1.0:
 				inside_island = false
 	_check(inside_island, "arsa: bütün arsalar adanın içinde, köşeleri denize taşmıyor")
-	var bridge_free := all.all(func(p): return absf(p["pos"].z) > 9.0 or p["pos"].x < 20.0)
+	var bridge_free := true
+	for p in all:
+		for x in range(10, 80, 2):
+			if Plots.contains(p, Vector2(x, 0), 2.5):
+				bridge_free = false
 	_check(bridge_free, "arsa: köprüye giden yolda arsa yok")
 	var xf := Plots.garden_xform("a5")
-	var front: Vector3 = xf * Vector3(0, 0, -6)
+	var front: Vector3 = xf * Vector3(0, 0, -Plots.HALF)
 	_check(Vector2(front.x, front.z).length() < Vector2(xf.origin.x, xf.origin.z).length(), "arsa: evin kapısı adanın ortasına bakar")
 
 
@@ -206,7 +290,9 @@ func _test_save_sanitize() -> void:
 	_check(s["coins"] == 0 and s["bag"].has("yatak") and not s["bag"].has("roket"), "kayıt: eksi altın ve bilinmeyen eşya temizlenir")
 	var h: Dictionary = s["plots"].get("a1", {})
 	_check(not h.is_empty() and h["wall"] == "#abcdef" and h["roof"] == GameSave.ROOF_COLORS[0], "kayıt: eski tek ev ilk arsaya taşınır, renkler temizlenir")
-	_check(h["ic"].size() == 1 and h["ic"][0]["x"] <= 4.5, "kayıt: içeriye bahçe eşyası konamaz, konumlar sınırda")
+	_check(h["ic"].size() == 1 and h["ic"][0]["x"] <= 5.0 and h["tip"] == "sirin", "kayıt: içeriye bahçe eşyası konamaz, konumlar sınırda, eski ev Şirin Ev olur")
+	var u := GameSave.sanitize({"plots": {"a2": {"built": true, "tip": "saray", "ic2": [{"id": "yatak", "x": 0, "z": 0}]}}})
+	_check(u["plots"]["a2"]["tip"] == "sirin" and u["plots"]["a2"]["ic2"].is_empty(), "kayıt: bilinmeyen ev çeşidi Şirin Ev olur, tek katlı evde üst kat eşyası kalmaz")
 	var t := GameSave.sanitize({"plots": {"a3": {"built": true}, "uzay": {"built": true}}})
 	_check(t["plots"].has("a3") and not t["plots"].has("uzay") and not t["plots"].has("a1"), "kayıt: bilinmeyen arsa silinir")
 
@@ -253,9 +339,48 @@ func _test_game_flow() -> void:
 	main.build._on_bag_pick("yatak")
 	main.build.tap_local(Vector2(-2.0, -2.0))
 	_check(d["plots"][pid]["ic"].size() == 1 and hn._items["ic"].get_child_count() >= 1, "oyun: yatak odaya kondu")
+	# televizyonu parmakla sürükleyip bırak (tablette olduğu gibi): kamera dönmemeli, TV bırakılan yere konmalı
+	GameSave.buy(d, "tv")
+	main.build._on_bag_pick("tv")
+	main.rig._process(1.0)
+	var cam3: Camera3D = main.get_viewport().get_camera_3d()
+	var from := cam3.unproject_position(hn.xform("ic") * Vector3(0, 0, 0))
+	var to := cam3.unproject_position(hn.xform("ic") * Vector3(2.0, 0, -1.0))
+	var yaw0: float = main.rig.yaw
+	_touch(main.build, from, true)
+	_drag(main.build, main.rig, from, to)
+	_touch(main.build, to, false)
+	var list: Array = d["plots"][pid]["ic"]
+	var tv_ok: bool = list.size() == 2 and list[1]["id"] == "tv" and Vector2(float(list[1]["x"]), float(list[1]["z"])).distance_to(Vector2(2.0, -1.0)) < 0.6
+	_check(tv_ok and is_equal_approx(main.rig.yaw, yaw0), "oyun: televizyon sürükle-bırak ile istenen yere kondu, kamera dönmedi")
+	# konmuş televizyonu tutup başka yere sürükle
+	var to2 := cam3.unproject_position(hn.xform("ic") * Vector3(-2.0, 0, 1.0))
+	_touch(main.build, to, true)
+	_drag(main.build, main.rig, to, to2)
+	_touch(main.build, to2, false)
+	_check(Vector2(float(list[1]["x"]), float(list[1]["z"])).distance_to(Vector2(-2.0, 1.0)) < 0.6 and is_equal_approx(main.rig.yaw, yaw0), "oyun: konmuş televizyon sürüklenerek taşındı")
 	main.build._on_done()
 	main._exit_house()
 	_check(not main.inside and main.player.global_position.distance_to(hn.door_outside()) < 1.6, "oyun: evden dışarı, kapının önüne çıkıldı")
+	# evi iki katlı eve büyüt, merdivenle üst kata çık
+	d["coins"] = 1000
+	main.player.global_position = hn.door_outside() + Vector3(0, 0.2, 0)
+	main._context_actions()
+	main._open_house_panel()
+	main.house_panel._on_type("iki_katli")
+	main.house_panel._on_ok()
+	_check(GameSave.house_tip(d, pid) == "iki_katli" and d["coins"] == 550 and hn._rooms.size() == 2, "oyun: ev altınla iki katlı eve büyütüldü")
+	main._enter_house()
+	main.player.global_position = hn.stair_bottom()
+	main._action_key = "-"
+	var up: Array = main._context_actions().filter(func(a): return a[0] == "Üst kata çık")
+	_check(up.size() == 1, "oyun: merdivenin önünde \"Üst kata çık\" düğmesi çıkar")
+	up[0][1].call()
+	_check(main.floor_area == "ic2" and main.player.global_position.distance_to(hn.stair_top()) < 0.5, "oyun: üst kata çıkıldı")
+	var down: Array = main._context_actions().filter(func(a): return a[0] == "Aşağı in")
+	_check(down.size() == 1 and main._context_actions().all(func(a): return a[0] != "Dışarı çık"), "oyun: üst katta \"Aşağı in\" var, dışarı çıkılmaz")
+	down[0][1].call()
+	main._exit_house()
 	# lunapark: köprüden geç, oyunları oyna, araçlara bin
 	main._go_to_plot("lunapark")
 	_check(Islands.on_luna(Vector2(main.player.global_position.x, main.player.global_position.z)), "oyun: haritadan lunaparka gidildi")
