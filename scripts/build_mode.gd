@@ -1,7 +1,8 @@
 extends Control
-## Düzenleme ekranı: çantadaki eşyayı seç, yere dokun, eşya oraya konur.
-## Konmuş bir eşyaya dokununca seçilir (sarı halka): boş bir yere dokunursan oraya taşınır,
-## "Döndür" çevirir, "Çantaya koy" kaldırır.
+## Düzenleme ekranı: çantadaki eşyayı seç, yere dokun ya da parmağını sürükleyip bırak,
+## eşya oraya konur. Konmuş bir eşyaya dokununca seçilir (sarı halka): boş bir yere dokunursan
+## ya da eşyayı parmakla sürüklersen taşınır. "Döndür" çevirir, "Çantaya koy" kaldırır.
+## Eşya sürüklenirken kamera dönmez; boş yerde sürüklemek kamerayı döndürür.
 
 signal done
 signal paint_requested
@@ -15,6 +16,7 @@ const TAP_MOVE := 16.0  # bundan az kayarsa dokunuş sayılır (çok kayarsa kam
 
 var data: Dictionary
 var house  # house.gd (düzenlenen arsa; main.gd açarken verir)
+var rig  # camera_rig.gd: eşya sürüklenirken dönmesin
 var area := "ic"
 
 var _bar: PanelContainer
@@ -29,6 +31,8 @@ var _selected := -1
 var _new_rot := 0.0
 var _press_pos := Vector2.ZERO
 var _press_index := -1
+var _drag := ""  # "yeni": çantadaki eşya sürükleniyor, "tasi": konmuş eşya sürükleniyor
+var _drag_point = null  # sürüklenen eşyanın son yerel noktası
 
 
 func _ready() -> void:
@@ -96,6 +100,7 @@ func open(which: String) -> void:
 
 
 func close() -> void:
+	_end_drag()
 	house.show_ring(area, -1)
 	house.show_ghost(area, "", Vector2.ZERO, 0.0)
 	hide()
@@ -106,7 +111,7 @@ func _refresh() -> void:
 		c.queue_free()
 	var bag := GameSave.bag_for(data, area)
 	if bag.is_empty():
-		var shop := "Mobilya" if area == "ic" else "Bahçe"
+		var shop := "Mobilya" if GameSave.shop_area(area) == "ic" else "Bahçe"
 		_items_row.add_child(UiKit.label("Çantan boş. %s Mağazası'ndan eşya al!" % shop, 22))
 	for entry in bag:
 		var id: String = entry[0]
@@ -119,9 +124,9 @@ func _refresh() -> void:
 	_rotate.disabled = _selected < 0 and _bag_sel.is_empty()
 	_remove.disabled = _selected < 0
 	if not _bag_sel.is_empty():
-		_hint.text = "%s nereye gitsin? Yere dokun." % Catalog.ITEMS[_bag_sel]["ad"]
+		_hint.text = "%s nereye gitsin? Yere dokun ya da sürükle." % Catalog.ITEMS[_bag_sel]["ad"]
 	elif _selected >= 0:
-		_hint.text = "Taşımak için boş bir yere dokun"
+		_hint.text = "Sürükle ya da gideceği yere dokun"
 	else:
 		_hint.text = "Aşağıdan bir eşya seç ya da konmuş bir eşyaya dokun"
 
@@ -139,8 +144,10 @@ func _on_rotate() -> void:
 		_new_rot = wrapf(_new_rot + PI / 2.0, 0.0, TAU)
 		return
 	if _selected >= 0:
-		GameSave.rotate_item(data, house.pid, area, _selected)
-		_changed()
+		if GameSave.rotate_item(data, house.pid, area, _selected):
+			_changed()
+		else:
+			_hint.text = "Burada dönemiyor, biraz kaydır"
 
 
 func _on_remove() -> void:
@@ -174,7 +181,7 @@ func _floor_point(screen: Vector2) -> Variant:
 		return null
 	var hit := origin + dir * t
 	var local: Vector2 = house.to_local_xz(area, hit)
-	var r: Rect2 = GameSave.AREAS[area]["rect"]
+	var r: Rect2 = GameSave.area_rect(area, house.tip())
 	if not r.grow(1.0).has_point(local):
 		return null
 	return local
@@ -188,20 +195,91 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var touch := event as InputEventScreenTouch
+	var drag := event as InputEventScreenDrag
 	var motion := event as InputEventMouseMotion
-	if motion != null and not _bag_sel.is_empty():
+	# fareyle (bilgisayarda) basmadan gezinirken hayalet imleci izler
+	if motion != null and motion.button_mask == 0 and not _bag_sel.is_empty() and _drag.is_empty():
 		var p = _floor_point(motion.position)
 		if p != null:
 			house.show_ghost(area, _bag_sel, p, _new_rot)
+	if drag != null and drag.index == _press_index and not _drag.is_empty():
+		_drag_to(drag.position)
+		return
 	if touch == null:
 		return
 	if touch.pressed:
+		if _press_index != -1 or _over_ui(touch.position):
+			return
 		_press_pos = touch.position
 		_press_index = touch.index
+		_start_drag(touch.position)
 	elif touch.index == _press_index:
 		_press_index = -1
-		if touch.position.distance_to(_press_pos) <= TAP_MOVE and not _over_ui(touch.position):
+		var tapped := touch.position.distance_to(_press_pos) <= TAP_MOVE
+		var was := _drag
+		_end_drag()
+		if was == "tasi":
+			if tapped:
+				_refresh()
+			else:
+				drop_moved(touch.position)
+		elif was == "yeni" and not tapped:
 			tap(touch.position)
+		elif tapped:
+			tap(touch.position)
+
+
+## Parmak bir eşyanın üstüne ya da çantadan eşya seçiliyken yere basınca sürükleme başlar.
+func _start_drag(screen: Vector2) -> void:
+	var p = _floor_point(screen)
+	if p == null:
+		return
+	if not _bag_sel.is_empty():
+		_drag = "yeni"
+		house.show_ghost(area, _bag_sel, p, _new_rot)
+	else:
+		var hit := GameSave.nearest(data, house.pid, area, p, 0.0)
+		if hit < 0:
+			return
+		_drag = "tasi"
+		_selected = hit
+		house.show_ring(area, _selected)
+	_drag_point = p
+	if rig != null:
+		rig.hold = true
+
+
+func _drag_to(screen: Vector2) -> void:
+	var p = _floor_point(screen)
+	if p == null:
+		return
+	_drag_point = p
+	if _drag == "yeni":
+		house.show_ghost(area, _bag_sel, p, _new_rot)
+	elif _drag == "tasi" and _selected >= 0:
+		var it: Dictionary = house.h()[area][_selected]
+		house.show_ghost(area, it["id"], p, float(it["rot"]))
+
+
+func _end_drag() -> void:
+	if _drag == "tasi":
+		house.show_ghost(area, "", Vector2.ZERO, 0.0)
+	_drag = ""
+	if rig != null:
+		rig.hold = false
+
+
+## Sürüklenen eşyayı parmağın kalktığı yere bırakır.
+func drop_moved(screen: Vector2) -> void:
+	var p = _floor_point(screen)
+	if p == null:
+		p = _drag_point
+	if p == null or _selected < 0:
+		return
+	if GameSave.move(data, house.pid, area, _selected, p):
+		_changed()
+	else:
+		_hint.text = "Oraya sığmıyor, başka yere dokun"
 
 
 ## Ekrandaki bir noktaya dokunma (testlerde de kullanılır).
@@ -225,7 +303,8 @@ func tap_local(p: Vector2) -> void:
 		_selected = -1
 		_changed()
 		return
-	var near := GameSave.nearest(data, house.pid, area, p)
+	# seçili eşya varken: başka bir eşyanın üstüne dokunduysan o seçilir, yoksa seçili eşya oraya gider
+	var near := GameSave.nearest(data, house.pid, area, p, 0.0 if _selected >= 0 else 0.9, _selected)
 	if near >= 0:
 		_selected = near
 		_refresh()
