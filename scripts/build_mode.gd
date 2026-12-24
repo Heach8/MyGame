@@ -115,16 +115,21 @@ func _refresh() -> void:
 		_items_row.add_child(UiKit.label("Çantan boş. %s Mağazası'ndan eşya al!" % shop, 22))
 	for entry in bag:
 		var id: String = entry[0]
-		var b := UiKit.button("%s  x%d" % [Catalog.ITEMS[id]["ad"], entry[1]], UiKit.SOFT, 22, 72)
+		var b := UiKit.button("%s  x%d" % [Catalog.ITEMS[Catalog.base_id(id)]["ad"], entry[1]], UiKit.SOFT, 22, 72)
 		b.custom_minimum_size.x = 150
-		UiKit.style_button(b, Color.WHITE, UiKit.SUN if id == _bag_sel else UiKit.SOFT)
+		# renkli eşyanın düğmesi kendi renginde (aynı eşyanın renkleri ayırt edilsin)
+		var tint := Catalog.key_color_of(id)
+		if tint.is_empty():
+			tint = Catalog.default_color(id)
+		var bg := Color.WHITE if tint.is_empty() else Color(tint).lerp(Color.WHITE, 0.55)
+		UiKit.style_button(b, bg, UiKit.SUN if id == _bag_sel else UiKit.SOFT)
 		b.pressed.connect(_on_bag_pick.bind(id))
 		_items_row.add_child(b)
 	house.show_ring(area, _selected)
 	_rotate.disabled = _selected < 0 and _bag_sel.is_empty()
 	_remove.disabled = _selected < 0
 	if not _bag_sel.is_empty():
-		_hint.text = "%s nereye gitsin? Yere dokun ya da sürükle." % Catalog.ITEMS[_bag_sel]["ad"]
+		_hint.text = "%s nereye gitsin? Yere dokun ya da sürükle." % Catalog.ITEMS[Catalog.base_id(_bag_sel)]["ad"]
 	elif _selected >= 0:
 		_hint.text = "Sürükle ya da gideceği yere dokun"
 	else:

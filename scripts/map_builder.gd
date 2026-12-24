@@ -168,6 +168,56 @@ static func box(size: Vector3) -> BoxMesh:
 	return m
 
 
+static var _rbox_cache := {}
+
+
+## Kenarları yuvarlatılmış kutu (yumuşak mobilya görünümü). r: köşe yarıçapı.
+## Bölünmüş bir kutunun köşe noktaları iç kutuya çekilip r kadar dışarı itilir.
+static func rbox(size: Vector3, r: float = 0.05) -> Mesh:
+	r = minf(r, minf(size.x, minf(size.y, size.z)) * 0.5 - 0.001)
+	if r <= 0.002:
+		return box(size)
+	var key := "%.3f_%.3f_%.3f_%.3f" % [size.x, size.y, size.z, r]
+	if _rbox_cache.has(key):
+		return _rbox_cache[key]
+	var b := BoxMesh.new()
+	b.size = size
+	b.subdivide_width = 9
+	b.subdivide_height = 9
+	b.subdivide_depth = 9
+	var arrays := b.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var h := size / 2.0
+	var inner := h - Vector3(r, r, r)
+	for i in verts.size():
+		var v := verts[i]
+		# yüzeydeki noktaları köşelere sık topla ki eğri düzgün olsun
+		var q := Vector3(_ease_edge(v.x, h.x, r), _ease_edge(v.y, h.y, r), _ease_edge(v.z, h.z, r))
+		var c := q.clamp(-inner, inner)
+		var d := q - c
+		var n := d.normalized() if d.length() > 0.00001 else normals[i]
+		verts[i] = c + n * r
+		normals[i] = n
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = null
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_rbox_cache[key] = m
+	return m
+
+
+## Bölünmüş kutunun bir eksendeki noktalarını kenara yakın kısma kaydırır.
+static func _ease_edge(v: float, half: float, r: float) -> float:
+	var t := v / half  # -1..1
+	var a := absf(t)
+	var edge := 1.0 - r / half
+	if a <= 0.4:
+		return sign(t) * a / 0.4 * edge * half
+	return sign(t) * (edge + (a - 0.4) / 0.6 * (1.0 - edge)) * half
+
+
 static func hash01(x: float, z: float, s: float) -> float:
 	var h := sin(x * 12.9898 + z * 78.233 + s * 37.7) * 43758.5453
 	return h - floor(h)

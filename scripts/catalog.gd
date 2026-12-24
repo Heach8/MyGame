@@ -6,32 +6,66 @@ const MapBuilder = preload("res://scripts/map_builder.gd")
 
 const ITEMS := {
 	# --- Mobilya Mağazası (evin içi) ---
-	"sandalye": {"ad": "Sandalye", "fiyat": 20, "yer": "ic", "r": 0.35},
-	"saksi": {"ad": "Saksı çiçeği", "fiyat": 15, "yer": "ic", "r": 0.3},
-	"abajur": {"ad": "Abajur", "fiyat": 25, "yer": "ic", "r": 0.25},
-	"hali": {"ad": "Halı", "fiyat": 30, "yer": "ic", "r": 0.0},
-	"ayi": {"ad": "Oyuncak ayı", "fiyat": 35, "yer": "ic", "r": 0.3},
-	"masa": {"ad": "Masa", "fiyat": 40, "yer": "ic", "r": 0.8},
-	"kitaplik": {"ad": "Kitaplık", "fiyat": 50, "yer": "ic", "r": 0.6},
-	"dolap": {"ad": "Gardırop", "fiyat": 55, "yer": "ic", "r": 0.6},
-	"yatak": {"ad": "Yatak", "fiyat": 60, "yer": "ic", "r": 1.0},
-	"kanepe": {"ad": "Kanepe", "fiyat": 80, "yer": "ic", "r": 1.0},
-	"tv": {"ad": "Televizyon", "fiyat": 90, "yer": "ic", "r": 0.7},
+	"sandalye": {"ad": "Sandalye", "fiyat": 20, "yer": "ic", "r": 0.35, "renkler": ["c98b52", "ff7aa8", "5bb3ff", "6ad08a", "ffc23d"]},
+	"saksi": {"ad": "Saksı çiçeği", "fiyat": 15, "yer": "ic", "r": 0.3, "renkler": ["c96f4a", "5bb3ff", "fffaf0", "ff7aa8", "b48cff"]},
+	"abajur": {"ad": "Abajur", "fiyat": 25, "yer": "ic", "r": 0.25, "renkler": ["fff3b0", "ffc2dc", "bfe3ff", "dccbff", "c8f2c8"]},
+	"hali": {"ad": "Halı", "fiyat": 30, "yer": "ic", "r": 0.0, "renkler": ["ff7aa8", "5bb3ff", "6ad08a", "ffc23d", "b48cff"]},
+	"ayi": {"ad": "Oyuncak ayı", "fiyat": 35, "yer": "ic", "r": 0.3, "renkler": ["a0612f", "ff9ec4", "f5efe6", "8fa1b3", "ffc23d"]},
+	"masa": {"ad": "Masa", "fiyat": 40, "yer": "ic", "r": 0.8, "renkler": ["c98b52", "fffaf0", "8a5a3b", "ff9ec4"]},
+	"kitaplik": {"ad": "Kitaplık", "fiyat": 50, "yer": "ic", "r": 0.6, "renkler": ["8a5a3b", "fffaf0", "5bb3ff", "ff9ec4"]},
+	"dolap": {"ad": "Gardırop", "fiyat": 55, "yer": "ic", "r": 0.6, "renkler": ["fff1d6", "ffd9e6", "d6ebff", "dff5d6", "e6dcff"]},
+	"yatak": {"ad": "Yatak", "fiyat": 60, "yer": "ic", "r": 1.0, "renkler": ["ff7aa8", "5bb3ff", "6ad08a", "b48cff", "ffc23d"]},
+	"kanepe": {"ad": "Kanepe", "fiyat": 80, "yer": "ic", "r": 1.0, "renkler": ["5bb3ff", "ff7aa8", "6ad08a", "ffc23d", "b48cff", "8a5a3b"]},
+	"tv": {"ad": "Televizyon", "fiyat": 90, "yer": "ic", "r": 0.7, "renkler": ["2a2a35", "f5f5f5", "ff7aa8", "5bb3ff"]},
 	"akvaryum": {"ad": "Akvaryum", "fiyat": 120, "yer": "ic", "r": 0.55},
-	"hayvan_yatagi": {"ad": "Hayvan yatağı", "fiyat": 30, "yer": "ic", "r": 0.0},
+	"hayvan_yatagi": {"ad": "Hayvan yatağı", "fiyat": 30, "yer": "ic", "r": 0.0, "renkler": ["b48cff", "ff7aa8", "5bb3ff", "6ad08a"]},
 	# --- Bahçe Mağazası (dışarısı) ---
 	"cicek": {"ad": "Çiçekler", "fiyat": 10, "yer": "dis", "r": 0.0},
 	"tarla": {"ad": "Ekim tarlası", "fiyat": 20, "yer": "dis", "r": 0.0},
-	"cit": {"ad": "Çit", "fiyat": 10, "yer": "dis", "r": 0.0},
+	"cit": {"ad": "Çit", "fiyat": 10, "yer": "dis", "r": 0.0, "renkler": ["ffffff", "ff9ec4", "8fd1ff", "8a5a3b"]},
 	"kaya": {"ad": "Kaya", "fiyat": 15, "yer": "dis", "r": 0.85},
 	"lamba": {"ad": "Sokak lambası", "fiyat": 25, "yer": "dis", "r": 0.3},
 	"bank": {"ad": "Bank", "fiyat": 30, "yer": "dis", "r": 0.9},
 	"cam": {"ad": "Çam ağacı", "fiyat": 35, "yer": "dis", "r": 0.7},
 	"agac": {"ad": "Ağaç", "fiyat": 40, "yer": "dis", "r": 0.8},
-	"salincak": {"ad": "Salıncak", "fiyat": 80, "yer": "dis", "r": 0.0},
-	"kaydirak": {"ad": "Kaydırak", "fiyat": 90, "yer": "dis", "r": 0.9},
+	"salincak": {"ad": "Salıncak", "fiyat": 80, "yer": "dis", "r": 0.0, "renkler": ["e35d5b", "5bb3ff", "6ad08a", "b48cff"]},
+	"kaydirak": {"ad": "Kaydırak", "fiyat": 90, "yer": "dis", "r": 0.9, "renkler": ["ff7aa8", "5bb3ff", "ffc23d", "6ad08a"]},
 	"havuz": {"ad": "Havuz", "fiyat": 100, "yer": "dis", "r": 1.6},
 }
+
+## Renkli eşyalar çantada "kanepe@ff7aa8" gibi tutulur: eşya + seçilen renk (varsayılan renkte yalnız ad).
+static func base_id(key: String) -> String:
+	return key.get_slice("@", 0)
+
+
+static func key_color_of(key: String) -> String:
+	return "#" + key.get_slice("@", 1) if key.contains("@") else ""
+
+
+static func colors_of(id: String) -> Array:
+	id = base_id(id)
+	return ITEMS[id].get("renkler", []) if ITEMS.has(id) else []
+
+
+static func default_color(id: String) -> String:
+	var c := colors_of(id)
+	return "#" + str(c[0]) if not c.is_empty() else ""
+
+
+## Çanta anahtarı: varsayılan renk ya da renk seçeneği yoksa yalnız eşyanın adı.
+static func make_key(id: String, color: String) -> String:
+	id = base_id(id)
+	var hex := color.trim_prefix("#").to_lower()
+	if hex.is_empty() or not colors_of(id).has(hex) or "#" + hex == default_color(id):
+		return id
+	return id + "@" + hex
+
+
+static func valid_key(key: String) -> bool:
+	if not ITEMS.has(base_id(key)):
+		return false
+	return not key.contains("@") or colors_of(key).has(key.get_slice("@", 1))
+
 
 ## Adadaki mağazalar: nerede durdukları ve ne sattıkları. "tur" eşya mağazası değilse
 ## (giyim, hayvan, pazar) kendi ekranı açılır.
@@ -72,6 +106,7 @@ static var _feet := {}
 
 ## Eşyanın yerde kapladığı yer (genişlik x, derinlik z), döndürülmeden. Modelden bir kez ölçülür.
 static func footprint(id: String) -> Vector2:
+	id = base_id(id)
 	if _feet.has(id):
 		return _feet[id]
 	var n := make(id, false)
@@ -96,8 +131,9 @@ static func footprint(id: String) -> Vector2:
 
 
 ## Eşyanın modeli. with_body: çarpışma eklensin mi (önizlemede gerekmez).
-static func make(id: String, with_body: bool = true) -> Node3D:
-	if MAP_KINDS.has(id):
+static func make(id: String, with_body: bool = true, color: String = "") -> Node3D:
+	if MAP_KINDS.has(base_id(id)):
+		id = base_id(id)
 		var n := MapBuilder.make(id, 0, 0)
 		if not with_body:
 			for c in n.get_children():
@@ -105,63 +141,96 @@ static func make(id: String, with_body: bool = true) -> Node3D:
 					c.free()
 		n.position = Vector3.ZERO
 		return n
+	var key_color := key_color_of(id)
+	id = base_id(id)
+	if color.is_empty():
+		color = key_color
 	var node := Node3D.new()
 	node.name = id
-	var wood := _m("c98b52")
-	var dark_wood := _m("8a5a3b")
-	var white := _m("fffaf0")
+	var wood := _m("c98b52", 0.7)
+	var dark_wood := _m("8a5a3b", 0.7)
+	var white := _m("fffaf0", 0.9)
+	var main := Color(color) if not color.is_empty() else Color(default_color(id) if not default_color(id).is_empty() else "ffffff")
+	var acc := MapBuilder.mat(main, 0.85)
+	var acc_light := MapBuilder.mat(main.lightened(0.22), 0.9)
+	var acc_dark := MapBuilder.mat(main.darkened(0.25), 0.8)
 	match id:
 		"yatak":
-			_add(node, MapBuilder.box(Vector3(1.2, 0.35, 2.0)), wood, Vector3(0, 0.175, 0))
-			_add(node, MapBuilder.box(Vector3(1.1, 0.2, 1.9)), white, Vector3(0, 0.45, 0))
-			_add(node, MapBuilder.box(Vector3(1.14, 0.1, 1.25)), _m("ff7aa8"), Vector3(0, 0.57, 0.33))
-			_add(node, MapBuilder.box(Vector3(0.75, 0.15, 0.36)), white, Vector3(0, 0.62, -0.68))
-			_add(node, MapBuilder.box(Vector3(1.2, 1.0, 0.1)), wood, Vector3(0, 0.5, -0.98))
+			_add(node, MapBuilder.rbox(Vector3(1.24, 0.3, 2.04), 0.05), wood, Vector3(0, 0.2, 0))
+			for p in [Vector2(-0.55, -0.95), Vector2(0.55, -0.95), Vector2(-0.55, 0.95), Vector2(0.55, 0.95)]:
+				_add(node, MapBuilder.cyl(0.04, 0.035, 0.1, 10), dark_wood, Vector3(p.x, 0.05, p.y))
+			_add(node, MapBuilder.rbox(Vector3(1.12, 0.22, 1.94), 0.08), white, Vector3(0, 0.44, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.18, 0.1, 1.32), 0.045), acc, Vector3(0, 0.54, 0.3))
+			_add(node, MapBuilder.rbox(Vector3(1.19, 0.11, 0.16), 0.05), white, Vector3(0, 0.545, -0.32))
+			var pillow := _add(node, MapBuilder.rbox(Vector3(0.74, 0.16, 0.38), 0.075), white, Vector3(0, 0.62, -0.68))
+			pillow.rotation.x = -0.12
+			_add(node, MapBuilder.rbox(Vector3(1.26, 1.0, 0.1), 0.05), wood, Vector3(0, 0.55, -0.99))
+			_add(node, MapBuilder.rbox(Vector3(1.0, 0.42, 0.04), 0.02), acc_light, Vector3(0, 0.75, -0.935))
 		"kanepe":
-			var cloth := _m("5bb3ff", 0.95)
-			_add(node, MapBuilder.box(Vector3(2.0, 0.4, 0.9)), cloth, Vector3(0, 0.2, 0))
-			for x in [-0.47, 0.47]:
-				_add(node, MapBuilder.box(Vector3(0.9, 0.16, 0.72)), _m("7dc4ff", 0.95), Vector3(x, 0.48, 0.06))
-			_add(node, MapBuilder.box(Vector3(2.0, 0.65, 0.25)), cloth, Vector3(0, 0.62, -0.33))
-			for x in [-1.0, 1.0]:
-				_add(node, MapBuilder.box(Vector3(0.22, 0.6, 0.9)), cloth, Vector3(x, 0.4, 0))
-			_add(node, MapBuilder.box(Vector3(0.4, 0.35, 0.12)), _m("ffc23d"), Vector3(-0.6, 0.72, -0.15))
+			for p in [Vector2(-0.9, -0.35), Vector2(0.9, -0.35), Vector2(-0.9, 0.35), Vector2(0.9, 0.35)]:
+				_add(node, MapBuilder.cyl(0.04, 0.03, 0.1, 10), dark_wood, Vector3(p.x, 0.05, p.y))
+			_add(node, MapBuilder.rbox(Vector3(2.0, 0.3, 0.9), 0.08), acc, Vector3(0, 0.24, 0))
+			for x in [-0.46, 0.46]:
+				_add(node, MapBuilder.rbox(Vector3(0.9, 0.17, 0.72), 0.08), acc_light, Vector3(x, 0.47, 0.06))
+				_add(node, MapBuilder.rbox(Vector3(0.88, 0.44, 0.18), 0.08), acc_light, Vector3(x, 0.72, -0.2))
+			_add(node, MapBuilder.rbox(Vector3(2.0, 0.66, 0.24), 0.1), acc, Vector3(0, 0.66, -0.33))
+			for x in [-0.99, 0.99]:
+				_add(node, MapBuilder.rbox(Vector3(0.24, 0.56, 0.9), 0.11), acc, Vector3(x, 0.4, 0))
+			var cushion := _add(node, MapBuilder.rbox(Vector3(0.36, 0.34, 0.12), 0.06), _m("ffc23d", 0.95), Vector3(-0.6, 0.72, -0.08))
+			cushion.rotation = Vector3(-0.25, 0.2, 0.15)
 		"masa":
-			_add(node, MapBuilder.box(Vector3(1.4, 0.08, 0.9)), wood, Vector3(0, 0.76, 0))
-			for p in [Vector2(-0.62, -0.38), Vector2(0.62, -0.38), Vector2(-0.62, 0.38), Vector2(0.62, 0.38)]:
-				_add(node, MapBuilder.box(Vector3(0.08, 0.72, 0.08)), dark_wood, Vector3(p.x, 0.36, p.y))
-			_add(node, MapBuilder.cyl(0.12, 0.09, 0.14, 12), _m("ff8c42"), Vector3(0.3, 0.87, 0.1))
+			_add(node, MapBuilder.rbox(Vector3(1.4, 0.07, 0.9), 0.03), acc, Vector3(0, 0.76, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.26, 0.08, 0.76), 0.02), acc_dark, Vector3(0, 0.69, 0))
+			for p in [Vector2(-0.6, -0.36), Vector2(0.6, -0.36), Vector2(-0.6, 0.36), Vector2(0.6, 0.36)]:
+				_add(node, MapBuilder.cyl(0.04, 0.03, 0.72, 10), acc_dark, Vector3(p.x, 0.36, p.y))
+			_add(node, MapBuilder.cyl(0.07, 0.1, 0.16, 16), _m("5bb3ff", 0.3), Vector3(0.3, 0.88, 0.1))
+			for i in 3:
+				var a := i * TAU / 3.0
+				_add(node, MapBuilder.sphere(0.045, 10, 7), _m(["ff7aa8", "ffd23f", "ffffff"][i], 0.7), Vector3(0.3 + cos(a) * 0.04, 1.0, 0.1 + sin(a) * 0.04))
 		"sandalye":
-			_add(node, MapBuilder.box(Vector3(0.46, 0.06, 0.46)), wood, Vector3(0, 0.46, 0))
 			for p in [Vector2(-0.19, -0.19), Vector2(0.19, -0.19), Vector2(-0.19, 0.19), Vector2(0.19, 0.19)]:
-				_add(node, MapBuilder.box(Vector3(0.05, 0.46, 0.05)), dark_wood, Vector3(p.x, 0.23, p.y))
-			_add(node, MapBuilder.box(Vector3(0.46, 0.5, 0.05)), wood, Vector3(0, 0.74, -0.21))
+				_add(node, MapBuilder.cyl(0.025, 0.02, 0.44, 8), dark_wood, Vector3(p.x, 0.22, p.y))
+			_add(node, MapBuilder.rbox(Vector3(0.46, 0.05, 0.46), 0.02), wood, Vector3(0, 0.45, 0))
+			_add(node, MapBuilder.rbox(Vector3(0.42, 0.06, 0.42), 0.03), acc, Vector3(0, 0.5, 0.01))
+			for x in [-0.19, 0.19]:
+				_add(node, MapBuilder.cyl(0.022, 0.022, 0.52, 8), dark_wood, Vector3(x, 0.72, -0.2))
+			_add(node, MapBuilder.rbox(Vector3(0.44, 0.3, 0.05), 0.025), acc, Vector3(0, 0.82, -0.2))
 		"kitaplik":
 			for x in [-0.58, 0.58]:
-				_add(node, MapBuilder.box(Vector3(0.05, 1.8, 0.4)), dark_wood, Vector3(x, 0.9, 0))
+				_add(node, MapBuilder.rbox(Vector3(0.05, 1.8, 0.4), 0.015), acc, Vector3(x, 0.9, 0))
 			for y in [0.03, 0.62, 1.21, 1.78]:
-				_add(node, MapBuilder.box(Vector3(1.2, 0.05, 0.4)), dark_wood, Vector3(0, y, 0))
-			_add(node, MapBuilder.box(Vector3(1.2, 1.8, 0.03)), wood, Vector3(0, 0.9, -0.19))
+				_add(node, MapBuilder.rbox(Vector3(1.2, 0.05, 0.4), 0.015), acc, Vector3(0, y, 0))
+			_add(node, MapBuilder.box(Vector3(1.16, 1.76, 0.02)), acc_dark, Vector3(0, 0.9, -0.19))
 			var colors := ["e35d5b", "4f7cd6", "ffc23d", "6ad08a", "b48cff", "ff8c42", "3fa7d6"]
 			for shelf in 3:
 				var x := -0.5
 				for b in 7:
 					var h := 0.3 + MapBuilder.hash01(shelf, b, 1) * 0.18
 					var w := 0.08 + MapBuilder.hash01(b, shelf, 2) * 0.05
-					_add(node, MapBuilder.box(Vector3(w, h, 0.28)), _m(colors[(b + shelf * 3) % colors.size()]), Vector3(x + w / 2.0, 0.06 + shelf * 0.59 + h / 2.0, 0.02))
+					var book := _add(node, MapBuilder.rbox(Vector3(w, h, 0.28), 0.012), _m(colors[(b + shelf * 3) % colors.size()], 0.6), Vector3(x + w / 2.0, 0.06 + shelf * 0.59 + h / 2.0, 0.02))
+					if b == 6:
+						book.rotation.z = -0.25
+						book.position.x += 0.04
 					x += w + 0.02
+			_add(node, MapBuilder.sphere(0.07, 12, 8), _m("ffd23f", 0.3), Vector3(0.38, 1.88, 0))
 		"hali":
-			_add(node, MapBuilder.cyl(1.3, 1.3, 0.02, 40), _m("ff7aa8", 1.0), Vector3(0, 0.01, 0))
-			_add(node, MapBuilder.cyl(0.95, 0.95, 0.02, 40), _m("fff1d6", 1.0), Vector3(0, 0.02, 0))
-			_add(node, MapBuilder.cyl(0.55, 0.55, 0.02, 40), _m("b48cff", 1.0), Vector3(0, 0.03, 0))
+			_add(node, MapBuilder.cyl(1.3, 1.3, 0.02, 48), acc, Vector3(0, 0.01, 0))
+			_add(node, MapBuilder.cyl(1.12, 1.12, 0.022, 48), white, Vector3(0, 0.012, 0))
+			_add(node, MapBuilder.cyl(1.0, 1.0, 0.024, 48), acc_light, Vector3(0, 0.014, 0))
+			_add(node, MapBuilder.cyl(0.55, 0.55, 0.026, 40), white, Vector3(0, 0.016, 0))
+			_add(node, MapBuilder.cyl(0.42, 0.42, 0.028, 40), acc, Vector3(0, 0.018, 0))
+			for i in 12:
+				var a := TAU * i / 12.0
+				_add(node, MapBuilder.cyl(0.07, 0.07, 0.03, 12), acc_dark, Vector3(cos(a) * 0.78, 0.019, sin(a) * 0.78))
 		"abajur":
-			_add(node, MapBuilder.cyl(0.18, 0.2, 0.05, 16), _m("34405e"), Vector3(0, 0.025, 0))
-			_add(node, MapBuilder.cyl(0.025, 0.025, 1.4, 8), _m("34405e"), Vector3(0, 0.72, 0))
-			var shade := _m("fff3b0")
+			_add(node, MapBuilder.cyl(0.16, 0.2, 0.05, 24), _m("34405e", 0.4), Vector3(0, 0.025, 0))
+			_add(node, MapBuilder.cyl(0.02, 0.025, 1.4, 10), _m("34405e", 0.4), Vector3(0, 0.72, 0))
+			var shade := MapBuilder.mat(main, 0.9)
 			shade.emission_enabled = true
-			shade.emission = Color("ffd36b")
-			shade.emission_energy_multiplier = 0.9
-			_add(node, MapBuilder.cyl(0.2, 0.32, 0.36, 20), shade, Vector3(0, 1.5, 0))
+			shade.emission = main.lerp(Color("ffd36b"), 0.5)
+			shade.emission_energy_multiplier = 0.8
+			_add(node, MapBuilder.cyl(0.2, 0.32, 0.36, 28), shade, Vector3(0, 1.5, 0))
+			_add(node, MapBuilder.cyl(0.325, 0.325, 0.025, 28), acc_dark, Vector3(0, 1.32, 0))
 			var light := OmniLight3D.new()
 			light.light_color = Color("ffd9a0")
 			light.light_energy = 0.9
@@ -169,38 +238,75 @@ static func make(id: String, with_body: bool = true) -> Node3D:
 			light.position = Vector3(0, 1.35, 0)
 			node.add_child(light)
 		"saksi":
-			_add(node, MapBuilder.cyl(0.22, 0.16, 0.4, 16), _m("c96f4a"), Vector3(0, 0.2, 0))
-			var leaf := _m("45a85a")
-			_add(node, MapBuilder.sphere(0.3, 12, 8), leaf, Vector3(0, 0.6, 0))
-			_add(node, MapBuilder.sphere(0.22, 12, 8), _m("5cbf6e"), Vector3(0.18, 0.78, 0.05))
-			_add(node, MapBuilder.sphere(0.2, 12, 8), leaf, Vector3(-0.15, 0.85, -0.05))
-			_add(node, MapBuilder.sphere(0.08, 8, 6), _m("ff6fa5"), Vector3(0.05, 0.98, 0.15))
+			_add(node, MapBuilder.cyl(0.22, 0.16, 0.38, 20), acc, Vector3(0, 0.19, 0))
+			_add(node, MapBuilder.cyl(0.245, 0.245, 0.07, 20), acc_dark, Vector3(0, 0.38, 0))
+			_add(node, MapBuilder.cyl(0.21, 0.21, 0.02, 20), _m("5a3825", 1.0), Vector3(0, 0.4, 0))
+			var leaf := _m("45a85a", 0.8)
+			var leaf2 := _m("5cbf6e", 0.8)
+			for i in 7:
+				var a := TAU * i / 7.0
+				var l := _add(node, MapBuilder.sphere(0.13, 12, 8), leaf if i % 2 == 0 else leaf2, Vector3(cos(a) * 0.15, 0.62 + (i % 3) * 0.1, sin(a) * 0.15))
+				l.scale = Vector3(0.7, 1.4, 0.45)
+				l.rotation = Vector3(sin(a) * 0.5, -a, cos(a) * 0.5)
+			for i in 3:
+				var a := TAU * i / 3.0 + 0.4
+				_add(node, MapBuilder.sphere(0.06, 10, 7), _m("ff6fa5", 0.6), Vector3(cos(a) * 0.12, 0.92 + i * 0.03, sin(a) * 0.12))
+				_add(node, MapBuilder.sphere(0.025, 8, 6), _m("ffd23f", 0.5), Vector3(cos(a) * 0.12, 0.95 + i * 0.03, sin(a) * 0.12 + 0.03))
 		"tv":
-			_add(node, MapBuilder.box(Vector3(1.5, 0.45, 0.45)), wood, Vector3(0, 0.225, 0))
-			_add(node, MapBuilder.box(Vector3(0.3, 0.12, 0.2)), _m("2a2a35"), Vector3(0, 0.51, 0))
-			_add(node, MapBuilder.box(Vector3(1.35, 0.78, 0.06)), _m("2a2a35", 0.4), Vector3(0, 0.98, 0))
-			var screen := _m("5bb3ff", 0.2)
+			_add(node, MapBuilder.rbox(Vector3(1.5, 0.42, 0.45), 0.04), wood, Vector3(0, 0.25, 0))
+			for x in [-0.37, 0.37]:
+				_add(node, MapBuilder.rbox(Vector3(0.7, 0.32, 0.02), 0.01), dark_wood, Vector3(x, 0.25, 0.226))
+				_add(node, MapBuilder.sphere(0.025, 8, 6), _m("ffc23d", 0.3), Vector3(x * 0.3, 0.25, 0.24))
+			for x in [-0.65, 0.65]:
+				_add(node, MapBuilder.cyl(0.03, 0.025, 0.06, 8), dark_wood, Vector3(x, 0.02, 0))
+			_add(node, MapBuilder.rbox(Vector3(0.36, 0.03, 0.2), 0.012), acc_dark, Vector3(0, 0.475, 0))
+			_add(node, MapBuilder.rbox(Vector3(0.06, 0.12, 0.04), 0.015), acc_dark, Vector3(0, 0.54, -0.02))
+			_add(node, MapBuilder.rbox(Vector3(1.38, 0.8, 0.05), 0.025), MapBuilder.mat(main, 0.4), Vector3(0, 0.98, 0))
+			var screen := _m("5bb3ff", 0.15)
 			screen.emission_enabled = true
 			screen.emission = Color("3f8fd6")
 			screen.emission_energy_multiplier = 0.8
-			_add(node, MapBuilder.box(Vector3(1.24, 0.68, 0.01)), screen, Vector3(0, 0.98, 0.035))
+			_add(node, MapBuilder.box(Vector3(1.28, 0.7, 0.01)), screen, Vector3(0, 0.98, 0.026))
+			# ekranda gülen güneş ve tepeler (çocuk kanalı)
+			var hill := _m("6ad08a", 0.5)
+			hill.emission_enabled = true
+			hill.emission = Color("3f9a4e")
+			hill.emission_energy_multiplier = 0.6
+			var h1 := _add(node, MapBuilder.cyl(0.32, 0.32, 0.005, 24), hill, Vector3(-0.3, 0.68, 0.032))
+			h1.rotation.x = PI / 2.0
+			h1.scale = Vector3(1.0, 1.0, 0.8)
+			var sunm := _m("ffd23f", 0.5)
+			sunm.emission_enabled = true
+			sunm.emission = Color("ffb300")
+			sunm.emission_energy_multiplier = 0.8
+			var sun := _add(node, MapBuilder.cyl(0.09, 0.09, 0.005, 20), sunm, Vector3(0.38, 1.17, 0.032))
+			sun.rotation.x = PI / 2.0
 		"ayi":
-			var fur := _m("a0612f", 1.0)
-			var light_fur := _m("e8c79a", 1.0)
-			var b := _add(node, MapBuilder.sphere(0.28, 16, 10), fur, Vector3(0, 0.3, 0))
+			var fur := MapBuilder.mat(main, 1.0)
+			var light_fur := MapBuilder.mat(main.lightened(0.45), 1.0)
+			var b := _add(node, MapBuilder.sphere(0.28, 20, 14), fur, Vector3(0, 0.3, 0))
 			b.scale = Vector3(1.0, 1.1, 0.9)
-			_add(node, MapBuilder.sphere(0.17, 12, 8), light_fur, Vector3(0, 0.3, 0.17))
-			_add(node, MapBuilder.sphere(0.2, 16, 10), fur, Vector3(0, 0.7, 0))
-			_add(node, MapBuilder.sphere(0.09, 10, 6), light_fur, Vector3(0, 0.66, 0.17))
-			_add(node, MapBuilder.sphere(0.03, 8, 6), _m("2a1d18"), Vector3(0, 0.69, 0.255))
+			var belly := _add(node, MapBuilder.sphere(0.17, 16, 10), light_fur, Vector3(0, 0.3, 0.15))
+			belly.scale = Vector3(1.0, 1.1, 0.6)
+			_add(node, MapBuilder.sphere(0.2, 20, 14), fur, Vector3(0, 0.7, 0))
+			var snout := _add(node, MapBuilder.sphere(0.09, 14, 8), light_fur, Vector3(0, 0.66, 0.16))
+			snout.scale = Vector3(1.1, 0.85, 0.9)
+			_add(node, MapBuilder.sphere(0.03, 10, 6), _m("2a1d18", 0.3), Vector3(0, 0.69, 0.24))
 			for x in [-0.14, 0.14]:
-				_add(node, MapBuilder.sphere(0.07, 10, 6), fur, Vector3(x, 0.86, -0.02))
-				_add(node, MapBuilder.sphere(0.025, 8, 6), _m("1a1a22", 0.3), Vector3(x * 0.55, 0.76, 0.17))
-				_add(node, MapBuilder.sphere(0.1, 10, 6), fur, Vector3(x * 1.9, 0.38, 0.05))
-				_add(node, MapBuilder.sphere(0.1, 10, 6), fur, Vector3(x * 1.2, 0.08, 0.15))
-			_add(node, MapBuilder.box(Vector3(0.22, 0.06, 0.05)), _m("e35d5b"), Vector3(0, 0.53, 0.16))
+				_add(node, MapBuilder.sphere(0.07, 12, 8), fur, Vector3(x, 0.86, -0.02))
+				_add(node, MapBuilder.sphere(0.04, 10, 6), light_fur, Vector3(x, 0.86, 0.02))
+				_add(node, MapBuilder.sphere(0.025, 10, 6), _m("1a1a22", 0.2), Vector3(x * 0.55, 0.76, 0.17))
+				var arm := _add(node, MapBuilder.sphere(0.1, 12, 8), fur, Vector3(x * 1.9, 0.38, 0.05))
+				arm.scale = Vector3(0.8, 1.2, 0.8)
+				_add(node, MapBuilder.sphere(0.1, 12, 8), fur, Vector3(x * 1.2, 0.08, 0.15))
+				_add(node, MapBuilder.sphere(0.06, 10, 6), light_fur, Vector3(x * 1.2, 0.08, 0.22))
+			var bow_m := _m("e35d5b", 0.6)
+			for x in [-0.06, 0.06]:
+				var lobe := _add(node, MapBuilder.sphere(0.05, 10, 6), bow_m, Vector3(x, 0.53, 0.17))
+				lobe.scale = Vector3(1.0, 0.7, 0.5)
+			_add(node, MapBuilder.sphere(0.025, 8, 6), bow_m, Vector3(0, 0.53, 0.19))
 		"akvaryum":
-			_add(node, MapBuilder.box(Vector3(1.0, 0.7, 0.45)), dark_wood, Vector3(0, 0.35, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.0, 0.7, 0.45), 0.03), dark_wood, Vector3(0, 0.35, 0))
 			_add(node, MapBuilder.box(Vector3(0.94, 0.06, 0.4)), _m("f3dca4"), Vector3(0, 0.73, 0))
 			var glass := StandardMaterial3D.new()
 			glass.albedo_color = Color(0.55, 0.85, 1.0, 0.35)
@@ -210,64 +316,93 @@ static func make(id: String, with_body: bool = true) -> Node3D:
 			glass.emission = Color("1b78b0")
 			glass.emission_energy_multiplier = 0.3
 			_add(node, MapBuilder.box(Vector3(0.96, 0.55, 0.42)), glass, Vector3(0, 0.98, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.0, 0.04, 0.45), 0.015), dark_wood, Vector3(0, 1.27, 0))
 			var fish_colors := ["ff8c42", "ffd23f", "ff6fa5"]
 			for i in 3:
-				var f := _add(node, MapBuilder.sphere(0.06, 10, 6), _m(fish_colors[i], 0.3), Vector3(-0.25 + i * 0.25, 0.9 + (i % 2) * 0.15, 0.02))
+				var f := _add(node, MapBuilder.sphere(0.06, 12, 8), _m(fish_colors[i], 0.3), Vector3(-0.25 + i * 0.25, 0.9 + (i % 2) * 0.15, 0.02))
 				f.scale = Vector3(1.6, 1.0, 0.6)
-			_add(node, MapBuilder.cyl(0.0, 0.05, 0.25, 6), _m("3f9a4e"), Vector3(0.35, 0.88, -0.1))
+				var tail := _add(node, MapBuilder.cyl(0.0, 0.05, 0.06, 4), _m(fish_colors[i], 0.3), Vector3(-0.25 + i * 0.25 - 0.11, 0.9 + (i % 2) * 0.15, 0.02))
+				tail.rotation.z = PI / 2.0
+				tail.scale = Vector3(1.0, 1.0, 0.3)
+			for x in [0.3, 0.38]:
+				_add(node, MapBuilder.cyl(0.0, 0.04, 0.3, 6), _m("3f9a4e"), Vector3(x, 0.9, -0.1))
+			for i in 4:
+				_add(node, MapBuilder.sphere(0.03, 8, 6), _m("e8e2d4", 0.9), Vector3(-0.35 + i * 0.07, 0.78, -0.08))
 		"dolap":
-			var c := _m("fff1d6")
-			_add(node, MapBuilder.box(Vector3(1.0, 1.9, 0.55)), c, Vector3(0, 0.95, 0))
-			_add(node, MapBuilder.box(Vector3(0.02, 1.7, 0.02)), _m("c9b8a0"), Vector3(0, 0.95, 0.28))
-			for x in [-0.08, 0.08]:
-				_add(node, MapBuilder.sphere(0.035, 8, 6), _m("ffc23d", 0.3), Vector3(x, 1.0, 0.29))
-			_add(node, MapBuilder.box(Vector3(1.04, 0.06, 0.58)), _m("b48cff"), Vector3(0, 1.92, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.0, 1.86, 0.55), 0.04), acc, Vector3(0, 0.99, 0))
+			for x in [-0.245, 0.245]:
+				_add(node, MapBuilder.rbox(Vector3(0.46, 1.6, 0.03), 0.015), acc_light, Vector3(x, 1.02, 0.28))
+				_add(node, MapBuilder.cyl(0.015, 0.015, 0.22, 8), _m("ffc23d", 0.3), Vector3(x * 0.25, 1.02, 0.31))
+			_add(node, MapBuilder.rbox(Vector3(1.06, 0.07, 0.6), 0.03), acc_dark, Vector3(0, 1.94, 0))
+			_add(node, MapBuilder.rbox(Vector3(1.02, 0.08, 0.56), 0.02), acc_dark, Vector3(0, 0.1, 0))
+			for p in [Vector2(-0.42, -0.2), Vector2(0.42, -0.2), Vector2(-0.42, 0.2), Vector2(0.42, 0.2)]:
+				_add(node, MapBuilder.cyl(0.03, 0.025, 0.06, 8), dark_wood, Vector3(p.x, 0.03, p.y))
 		"tarla":
 			_add(node, MapBuilder.box(Vector3(1.8, 0.2, 1.8)), _m("6b4226", 1.0), Vector3(0, 0.1, 0))
 			_add(node, MapBuilder.box(Vector3(1.62, 0.04, 1.62)), _m("4f2f1a", 1.0), Vector3(0, 0.2, 0))
 			for z in [-0.92, 0.92]:
-				_add(node, MapBuilder.box(Vector3(1.96, 0.28, 0.14)), wood, Vector3(0, 0.14, z))
+				_add(node, MapBuilder.rbox(Vector3(1.96, 0.28, 0.14), 0.03), wood, Vector3(0, 0.14, z))
 			for x in [-0.92, 0.92]:
-				_add(node, MapBuilder.box(Vector3(0.14, 0.28, 1.7)), wood, Vector3(x, 0.14, 0))
+				_add(node, MapBuilder.rbox(Vector3(0.14, 0.28, 1.7), 0.03), wood, Vector3(x, 0.14, 0))
 		"hayvan_yatagi":
-			var cushion := _m("ff9ec4", 1.0)
-			var bed := _add(node, MapBuilder.cyl(0.6, 0.62, 0.22, 24), _m("b48cff", 1.0), Vector3(0, 0.11, 0))
+			var bed := _add(node, MapBuilder.cyl(0.6, 0.62, 0.22, 32), acc, Vector3(0, 0.11, 0))
 			bed.scale = Vector3(1.0, 1.0, 0.85)
-			var inner := _add(node, MapBuilder.cyl(0.46, 0.46, 0.1, 24), cushion, Vector3(0, 0.2, 0))
+			var rim := TorusMesh.new()
+			rim.inner_radius = 0.48
+			rim.outer_radius = 0.64
+			rim.rings = 32
+			rim.ring_segments = 12
+			var r := _add(node, rim, acc, Vector3(0, 0.22, 0))
+			r.scale = Vector3(1.0, 1.0, 0.85)
+			var inner := _add(node, MapBuilder.cyl(0.47, 0.47, 0.1, 32), acc_light, Vector3(0, 0.2, 0))
 			inner.scale = Vector3(1.0, 1.0, 0.85)
-			var bone := _add(node, MapBuilder.box(Vector3(0.22, 0.04, 0.06)), white, Vector3(0.3, 0.26, 0.1))
+			var bone := _add(node, MapBuilder.rbox(Vector3(0.22, 0.04, 0.05), 0.02), white, Vector3(0.25, 0.27, 0.1))
 			bone.rotation.y = 0.6
+			for e in [-1.0, 1.0]:
+				for s in [-1.0, 1.0]:
+					_add(node, MapBuilder.sphere(0.028, 8, 6), white, bone.position + Vector3(cos(0.6) * 0.11 * e, 0, -sin(0.6) * 0.11 * e) + Vector3(sin(0.6) * 0.02 * s, 0, cos(0.6) * 0.02 * s))
 		"cit":
-			var paint := _m("ffffff")
+			var paint := MapBuilder.mat(main, 0.7)
 			for x in [-0.95, 0.0, 0.95]:
-				_add(node, MapBuilder.box(Vector3(0.1, 0.85, 0.1)), paint, Vector3(x, 0.42, 0))
-				_add(node, MapBuilder.cyl(0.0, 0.08, 0.14, 4), paint, Vector3(x, 0.92, 0))
+				_add(node, MapBuilder.rbox(Vector3(0.1, 0.85, 0.1), 0.02), paint, Vector3(x, 0.42, 0))
+				var cap := _add(node, MapBuilder.cyl(0.0, 0.075, 0.13, 4), paint, Vector3(x, 0.91, 0))
+				cap.rotation.y = PI / 4.0
 			for y in [0.35, 0.65]:
-				_add(node, MapBuilder.box(Vector3(2.0, 0.08, 0.05)), paint, Vector3(0, y, 0.06))
+				_add(node, MapBuilder.rbox(Vector3(2.0, 0.08, 0.05), 0.015), paint, Vector3(0, y, 0.06))
 		"salincak":
-			var frame := _m("e35d5b")
+			var frame := MapBuilder.mat(main, 0.5)
 			for x in [-1.1, 1.1]:
 				for z in [-0.45, 0.45]:
-					var leg := _add(node, MapBuilder.cyl(0.05, 0.05, 2.35, 8), frame, Vector3(x, 1.1, z * 0.5))
+					var leg := _add(node, MapBuilder.cyl(0.05, 0.05, 2.35, 10), frame, Vector3(x, 1.1, z * 0.5))
 					leg.rotation.x = z * 0.42
-			var bar := _add(node, MapBuilder.cyl(0.06, 0.06, 2.4, 8), frame, Vector3(0, 2.2, 0))
+			var bar := _add(node, MapBuilder.cyl(0.06, 0.06, 2.4, 10), frame, Vector3(0, 2.2, 0))
 			bar.rotation.z = PI / 2.0
+			for x in [-1.22, 1.22]:
+				var capm := _add(node, MapBuilder.sphere(0.08, 10, 8), frame, Vector3(x, 2.2, 0))
+				capm.scale = Vector3(0.7, 1.0, 1.0)
 			for sx in [-0.45, 0.45]:
 				for rx in [-0.25, 0.25]:
-					_add(node, MapBuilder.box(Vector3(0.025, 1.6, 0.025)), _m("d9d9d9"), Vector3(sx + rx, 1.4, 0))
-				_add(node, MapBuilder.box(Vector3(0.6, 0.06, 0.3)), _m("ffc23d"), Vector3(sx, 0.6, 0))
+					_add(node, MapBuilder.cyl(0.012, 0.012, 1.6, 6), _m("d9d9d9", 0.4), Vector3(sx + rx, 1.4, 0))
+				_add(node, MapBuilder.rbox(Vector3(0.6, 0.06, 0.3), 0.025), _m("ffc23d", 0.6), Vector3(sx, 0.6, 0))
 		"kaydirak":
-			var metal := _m("4f7cd6")
-			_add(node, MapBuilder.box(Vector3(0.8, 0.08, 0.8)), _m("ffc23d"), Vector3(0, 1.5, -0.6))
+			var metal := _m("4f7cd6", 0.4)
+			var slide_m := MapBuilder.mat(main, 0.3)
+			_add(node, MapBuilder.rbox(Vector3(0.8, 0.08, 0.8), 0.03), _m("ffc23d", 0.5), Vector3(0, 1.5, -0.6))
 			for p in [Vector2(-0.37, -0.97), Vector2(0.37, -0.97), Vector2(-0.37, -0.23), Vector2(0.37, -0.23)]:
-				_add(node, MapBuilder.box(Vector3(0.06, 1.5, 0.06)), metal, Vector3(p.x, 0.75, p.y))
+				_add(node, MapBuilder.cyl(0.035, 0.035, 1.5, 10), metal, Vector3(p.x, 0.75, p.y))
+			for x in [-0.37, 0.37]:
+				_add(node, MapBuilder.cyl(0.03, 0.03, 0.5, 8), metal, Vector3(x, 1.8, -0.97))
+				_add(node, MapBuilder.cyl(0.03, 0.03, 0.5, 8), metal, Vector3(x, 1.8, -0.23))
+				var rail := _add(node, MapBuilder.cyl(0.03, 0.03, 0.74, 8), metal, Vector3(x, 2.05, -0.6))
+				rail.rotation.x = PI / 2.0
 			for i in 5:
-				_add(node, MapBuilder.box(Vector3(0.74, 0.04, 0.06)), metal, Vector3(0, 0.25 + i * 0.27, -1.0))
-			var slide := _add(node, MapBuilder.box(Vector3(0.6, 0.05, 2.1)), _m("ff7aa8", 0.3), Vector3(0, 0.78, 0.6))
+				var rung := _add(node, MapBuilder.cyl(0.025, 0.025, 0.74, 8), metal, Vector3(0, 0.25 + i * 0.27, -1.0))
+				rung.rotation.z = PI / 2.0
+			var slide := _add(node, MapBuilder.rbox(Vector3(0.6, 0.05, 2.1), 0.02), slide_m, Vector3(0, 0.78, 0.6))
 			slide.rotation.x = 0.68
 			for x in [-0.31, 0.31]:
-				var rail := _add(node, MapBuilder.box(Vector3(0.04, 0.16, 2.1)), _m("ff7aa8", 0.3), Vector3(x, 0.86, 0.6))
-				rail.rotation.x = 0.68
+				var side := _add(node, MapBuilder.rbox(Vector3(0.05, 0.16, 2.1), 0.02), slide_m, Vector3(x, 0.86, 0.6))
+				side.rotation.x = 0.68
 	var r: float = ITEMS[id]["r"] if ITEMS.has(id) else 0.0
 	if with_body and r > 0.0:
 		var body := StaticBody3D.new()

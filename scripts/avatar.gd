@@ -214,47 +214,47 @@ func _build_accessory(kind: String) -> void:
 	match kind:
 		"gozluk":
 			var frame := MapBuilder.mat(Color("1f2a44"), 0.3)
-			var lens_r := eye_gap * 0.42
-			for side in [-1.0, 1.0]:
-				var ring := TorusMesh.new()
-				ring.inner_radius = lens_r
-				ring.outer_radius = lens_r + 0.006
-				ring.rings = 24
-				var r := _mesh(_acc_root, ring, frame, eye + Vector3(eye_gap * 0.5 * side, 0.0, 0.035))
-				r.rotation.x = PI / 2.0
-				var arm := _mesh(_acc_root, MapBuilder.box(Vector3(0.005, 0.005, 0.15)), frame, eye + Vector3(width * 0.49 * side, 0.008, -0.04))
-				arm.rotation.y = 0.04 * side
-			_mesh(_acc_root, MapBuilder.box(Vector3(eye_gap * 0.2, 0.006, 0.006)), frame, eye + Vector3(0, 0.008, 0.04))
+			_glasses(eye, eye_gap * 0.5, eye_gap * 0.42, 0.007, width, front, back, frame, null)
 		"sapka":
 			var red := _cloth(Color("e35d5b"), 0.85)
+			var cz := (front + back) * 0.5
 			var cap := SphereMesh.new()
-			cap.radius = width * 0.56
-			cap.height = width * 0.56
+			cap.radius = width * 0.58
+			cap.height = width * 0.58
 			cap.is_hemisphere = true
-			cap.radial_segments = 32
-			cap.rings = 12
-			var crown := _mesh(_acc_root, cap, red, Vector3(0, top[1] - 0.085, (front + back) * 0.5))
-			crown.scale = Vector3(1.0, 0.95, 1.18)
-			var brim := _mesh(_acc_root, MapBuilder.cyl(0.11, 0.11, 0.012, 28), red, Vector3(0, top[1] - 0.075, front + 0.02))
-			brim.scale = Vector3(1.0, 1.0, 0.8)
-			brim.rotation.x = 0.18
+			cap.radial_segments = 40
+			cap.rings = 16
+			var base_y: float = top[1] - 0.105
+			var crown := _mesh(_acc_root, cap, red, Vector3(0, base_y, cz))
+			crown.scale = Vector3(1.0, 0.92, 1.16)
+			# tepe düğmesi
+			var seam := _cloth(Color("c94a48"), 0.85)
+			_mesh(_acc_root, MapBuilder.sphere(0.014, 10, 6), seam, Vector3(0, base_y + width * 0.58 * 0.92, cz))
+			# siper: tepenin ön alt kenarına bitişik, hafif aşağı eğik
+			var brim := _mesh(_acc_root, MapBuilder.cyl(0.1, 0.1, 0.012, 32), _cloth(Color("d2504e"), 0.85), Vector3(0, base_y + 0.004, front + 0.035))
+			brim.scale = Vector3(1.05, 1.0, 0.9)
+			brim.rotation.x = 0.16
+			_mesh(_acc_root, MapBuilder.cyl(width * 0.585, width * 0.585, 0.014, 40), red, Vector3(0, base_y + 0.006, cz)).scale = Vector3(1.0, 1.0, 1.16)
 		"fiyonk":
 			var pink := _cloth(Color("ff5fa2"), 0.6)
 			var bow := Node3D.new()
-			bow.position = Vector3(width * 0.32, top[1] - 0.03, 0.02)
-			bow.rotation.z = -0.5
+			bow.position = Vector3(width * 0.42, top[1] - 0.06, -0.01)
+			bow.rotation = Vector3(0, 0.5, -0.55)
 			_acc_root.add_child(bow)
 			for side in [-1.0, 1.0]:
-				var lobe := _mesh(bow, MapBuilder.sphere(0.04, 12, 8), pink, Vector3(0.036 * side, 0, 0))
-				lobe.scale = Vector3(1.0, 0.7, 0.45)
-			_mesh(bow, MapBuilder.sphere(0.018, 8, 6), pink, Vector3(0, 0, 0.008))
+				var lobe := _mesh(bow, MapBuilder.cyl(0.012, 0.05, 0.07, 16), pink, Vector3(0.04 * side, 0, 0))
+				lobe.rotation.z = side * PI / 2.0
+				lobe.scale = Vector3(1.0, 1.0, 0.55)
+				var tail := _mesh(bow, MapBuilder.rbox(Vector3(0.022, 0.06, 0.008), 0.004), pink, Vector3(0.018 * side, -0.035, 0.004))
+				tail.rotation.z = side * 0.35
+			_mesh(bow, MapBuilder.sphere(0.02, 10, 8), _cloth(Color("ff3d8b"), 0.5), Vector3(0, 0, 0.006))
 		"tac":
 			var gold := StandardMaterial3D.new()
 			gold.albedo_color = Color("ffcf33")
 			gold.metallic = 0.7
 			gold.roughness = 0.25
 			var crown := Node3D.new()
-			crown.position = Vector3(0, top[1] - 0.02, (front + back) * 0.5 - 0.01)
+			crown.position = Vector3(0, top[1] - 0.035, (front + back) * 0.5 - 0.01)
 			crown.rotation.x = -0.15
 			_acc_root.add_child(crown)
 			var band := _mesh(crown, MapBuilder.cyl(0.085, 0.08, 0.035, 24), gold, Vector3.ZERO)
@@ -277,9 +277,10 @@ func _build_accessory(kind: String) -> void:
 			var pink_in := _cloth(Color("ff9eb5"), 0.8)
 			var band := TorusMesh.new()
 			band.inner_radius = width * 0.5
-			band.outer_radius = width * 0.5 + 0.012
-			band.rings = 32
-			var b := _mesh(_acc_root, band, black, Vector3(0, top[1] - 0.075, 0.03))
+			band.outer_radius = width * 0.5 + 0.018
+			band.rings = 40
+			band.ring_segments = 8
+			var b := _mesh(_acc_root, band, black, Vector3(0, top[1] - 0.085, 0.03))
 			b.rotation.z = PI / 2.0
 			b.scale = Vector3(0.6, 1.0, 1.0)
 			for side in [-1.0, 1.0]:
@@ -292,14 +293,25 @@ func _build_accessory(kind: String) -> void:
 		"cicek_tac":
 			var colors := ["ff7aa8", "ffcf33", "ffffff", "b48cff", "ff8c42"]
 			var leaf := _cloth(Color("5cbf6e"), 0.7)
-			var c := Vector3(0, top[1] - 0.06, (front + back) * 0.5)
+			var c := Vector3(0, top[1] - 0.07, (front + back) * 0.5)
+			# çiçekleri birbirine bağlayan yeşil sarmaşık halkası
+			var vine := TorusMesh.new()
+			vine.inner_radius = 0.5
+			vine.outer_radius = 0.53
+			vine.rings = 40
+			vine.ring_segments = 6
+			var vr := _mesh(_acc_root, vine, leaf, c + Vector3(0, -0.012, 0))
+			vr.scale = Vector3(width * 1.0, 0.6, (front - back) * 1.0)
 			for i in 14:
 				var a := TAU * i / 14.0
 				var p := c + Vector3(sin(a) * width * 0.52, 0.02 * cos(a) - 0.012, cos(a) * (front - back) * 0.52)
 				if i % 2 == 0:
-					var fl := _mesh(_acc_root, MapBuilder.sphere(0.022, 8, 6), _cloth(Color(colors[(i / 2) % colors.size()]), 0.6), p)
-					fl.scale = Vector3(1.2, 0.7, 1.2)
-					_mesh(_acc_root, MapBuilder.sphere(0.009, 6, 4), _cloth(Color("ffd23f"), 0.5), p + Vector3(0, 0.012, 0))
+					var petal := _cloth(Color(colors[(i / 2) % colors.size()]), 0.6)
+					for k in 5:
+						var pa := TAU * k / 5.0
+						var pt := _mesh(_acc_root, MapBuilder.sphere(0.014, 8, 6), petal, p + Vector3(cos(pa) * 0.014, 0.004, sin(pa) * 0.014))
+						pt.scale = Vector3(1.0, 0.55, 1.0)
+					_mesh(_acc_root, MapBuilder.sphere(0.009, 8, 6), _cloth(Color("ffd23f"), 0.5), p + Vector3(0, 0.01, 0))
 				else:
 					var l := _mesh(_acc_root, MapBuilder.sphere(0.016, 6, 4), leaf, p)
 					l.scale = Vector3(1.6, 0.5, 0.9)
@@ -312,21 +324,24 @@ func _build_accessory(kind: String) -> void:
 			cap.is_hemisphere = true
 			cap.radial_segments = 32
 			cap.rings = 12
-			var crown := _mesh(_acc_root, cap, knit, Vector3(0, top[1] - 0.1, (front + back) * 0.5 - 0.01))
+			var crown := _mesh(_acc_root, cap, knit, Vector3(0, top[1] - 0.125, (front + back) * 0.5 - 0.01))
 			crown.scale = Vector3(1.0, 1.15, 1.18)
-			var cuff := _mesh(_acc_root, MapBuilder.cyl(width * 0.59, width * 0.6, 0.04, 32), cuff_m, Vector3(0, top[1] - 0.1, (front + back) * 0.5 - 0.01))
+			var cuff := _mesh(_acc_root, MapBuilder.cyl(width * 0.6, width * 0.61, 0.045, 40), cuff_m, Vector3(0, top[1] - 0.125, (front + back) * 0.5 - 0.01))
 			cuff.scale = Vector3(1.0, 1.0, 1.18)
-			_mesh(_acc_root, MapBuilder.sphere(0.045, 12, 8), cuff_m, Vector3(0, top[1] + 0.07, (front + back) * 0.5 - 0.02))
+			_mesh(_acc_root, MapBuilder.sphere(0.045, 14, 10), cuff_m, Vector3(0, top[1] + 0.045, (front + back) * 0.5 - 0.02))
 		"kulaklik":
 			var plastic := _cloth(Color("5bb3ff"), 0.4)
 			var soft := _cloth(Color("2a2a35"), 0.7)
 			var c := Vector3(0, mid[1] - 0.005, (front + back) * 0.5 - 0.005)
 			var half := width * 0.53
-			for i in 13:
-				var a := PI * i / 12.0
-				var p := c + Vector3(cos(a) * half, sin(a) * (top[1] - c.y + 0.02), 0)
-				var seg := _mesh(_acc_root, MapBuilder.box(Vector3(0.04, 0.02, 0.035)), plastic, p)
-				seg.rotation.z = a - PI / 2.0
+			var arc_h: float = top[1] - c.y + 0.02
+			var prev := c + Vector3(half, 0, 0)
+			for i in range(1, 25):
+				var a := PI * i / 24.0
+				var p := c + Vector3(cos(a) * half, sin(a) * arc_h, 0)
+				var seg := _bar(prev, p, 0.022, plastic)
+				seg.scale = Vector3(1.6, 1.0, 1.0)
+				prev = p
 			for side in [-1.0, 1.0]:
 				var cup := _mesh(_acc_root, MapBuilder.cyl(0.042, 0.042, 0.035, 18), plastic, c + Vector3(side * (half - 0.005), -0.01, 0))
 				cup.rotation.z = PI / 2.0
@@ -339,19 +354,54 @@ func _build_accessory(kind: String) -> void:
 			lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			lens.metallic = 0.6
 			lens.roughness = 0.05
-			var lens_r := eye_gap * 0.46
-			for side in [-1.0, 1.0]:
-				var ring := TorusMesh.new()
-				ring.inner_radius = lens_r
-				ring.outer_radius = lens_r + 0.008
-				ring.rings = 24
-				var r := _mesh(_acc_root, ring, frame, eye + Vector3(eye_gap * 0.52 * side, 0.0, 0.035))
-				r.rotation.x = PI / 2.0
-				var glass := _mesh(_acc_root, MapBuilder.cyl(lens_r, lens_r, 0.004, 20), lens, eye + Vector3(eye_gap * 0.52 * side, 0.0, 0.035))
-				glass.rotation.x = PI / 2.0
-				var arm := _mesh(_acc_root, MapBuilder.box(Vector3(0.006, 0.006, 0.15)), frame, eye + Vector3(width * 0.49 * side, 0.008, -0.04))
-				arm.rotation.y = 0.04 * side
-			_mesh(_acc_root, MapBuilder.box(Vector3(eye_gap * 0.16, 0.008, 0.008)), frame, eye + Vector3(0, 0.01, 0.042))
+			_glasses(eye, eye_gap * 0.52, eye_gap * 0.46, 0.009, width, front, back, frame, lens)
+
+
+## Gözlük: iki çerçeve halkası, burun köprüsü, menteşe parçaları ve kulağa uzanan, ucu
+## kulağın arkasında aşağı kıvrılan saplar. Saplar çerçeveye bitişik başlar (ayrık görünmesin).
+func _glasses(eye: Vector3, cx: float, lens_r: float, t: float, width: float, front: float, back: float, frame: Material, lens: Material) -> void:
+	var zf := eye.z + 0.035  # çerçevenin önü
+	var temple_x := width * 0.455 + t * 0.6  # sapın başı: başın yan yüzeyi (göz hizasında baş daha dar)
+	var ear := Vector3(width * 0.47, eye.y - 0.012, (front + back) * 0.5 - 0.005)
+	for side in [-1.0, 1.0]:
+		var c := eye + Vector3(cx * side, 0.0, zf - eye.z)
+		var ring := TorusMesh.new()
+		ring.inner_radius = lens_r
+		ring.outer_radius = lens_r + t
+		ring.rings = 32
+		ring.ring_segments = 8
+		var r := _mesh(_acc_root, ring, frame, c)
+		r.rotation.x = PI / 2.0
+		if lens != null:
+			var glass := _mesh(_acc_root, MapBuilder.cyl(lens_r + t * 0.3, lens_r + t * 0.3, 0.003, 28), lens, c)
+			glass.rotation.x = PI / 2.0
+		# menteşe: halkanın dış kenarından başın yanına
+		var hinge_a := c + Vector3(side * (lens_r + t * 0.7), 0.004, 0)
+		var hinge_b := Vector3(temple_x * side, c.y + 0.006, zf - 0.012)
+		_bar(hinge_a, hinge_b, t * 1.1, frame)
+		_mesh(_acc_root, MapBuilder.sphere(t * 0.75, 8, 6), frame, hinge_b)
+		# sap: menteşeden kulağa, sonra kulağın arkasında aşağı
+		var ear_p := Vector3(ear.x * side, ear.y, ear.z)
+		_bar(hinge_b, ear_p, t * 0.9, frame)
+		_mesh(_acc_root, MapBuilder.sphere(t * 0.5, 8, 6), frame, ear_p)
+		_bar(ear_p, ear_p + Vector3(-side * 0.008, -0.026, -0.018), t * 0.9, frame)
+	# burun köprüsü: hafif kemerli üç parça
+	var inner := cx - lens_r - t * 0.3
+	var p0 := eye + Vector3(-inner, 0.006, zf - eye.z)
+	var p1 := eye + Vector3(0, 0.016, zf - eye.z + 0.004)
+	var p2 := eye + Vector3(inner, 0.006, zf - eye.z)
+	_bar(p0, p1, t * 1.1, frame)
+	_bar(p1, p2, t * 1.1, frame)
+
+
+## İki nokta arasında ince kutu (gözlük sapı gibi parçalar için).
+func _bar(a: Vector3, b: Vector3, thick: float, material: Material) -> MeshInstance3D:
+	var d := b - a
+	var mi := _mesh(_acc_root, MapBuilder.rbox(Vector3(thick, thick, d.length() + thick * 0.6), thick * 0.45), material, (a + b) / 2.0)
+	if d.length() > 0.0001:
+		var up := Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT
+		mi.basis = Basis.looking_at(d.normalized(), up)
+	return mi
 
 
 ## Dükkândan alınan saç modellerinin ek parçaları (topuzlar, örgü, bukleler).
