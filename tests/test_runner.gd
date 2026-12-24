@@ -13,7 +13,7 @@ const Pets = preload("res://scripts/pets.gd")
 const Garden = preload("res://scripts/garden.gd")
 const HouseTypes = preload("res://scripts/house_types.gd")
 
-const EXPECTED_CHECKS := 161
+const EXPECTED_CHECKS := 169
 
 var failures := 0
 var checks := 0
@@ -33,6 +33,7 @@ func _process(_delta: float) -> bool:
 	_test_house()
 	_test_house_types()
 	_test_tv_placement()
+	_test_colors_and_models()
 	_test_islands()
 	_test_plots()
 	_test_save_sanitize()
@@ -226,6 +227,57 @@ func _test_tv_placement() -> void:
 	_check(GameSave.rotate_item(d, "a1", "ic", 0) and float(tv["z"]) - Catalog.footprint("tv").x / 2.0 >= -half.y - 0.01, "televizyon: döndürünce duvarın içine girmez")
 	GameSave.move(d, "a1", "ic", 0, Vector2(-50, 0))
 	_check(absf(float(tv["x"]) - depth / 2.0 + half.x) < 0.12, "televizyon: döndürülüp yan duvara dayanır")
+
+
+## Renk seçenekleri, yuvarlak kenarlı modeller ve gözlüğün bitişik sapları.
+func _test_colors_and_models() -> void:
+	var d := GameSave.defaults()
+	d["coins"] = 1000
+	_check(Catalog.colors_of("kanepe").size() >= 4 and Catalog.colors_of("akvaryum").is_empty(), "renk: kanepede renk seçeneği var, akvaryumda yok")
+	GameSave.buy(d, "kanepe", "#ff7aa8")
+	GameSave.buy(d, "kanepe")
+	GameSave.buy(d, "kanepe", "#123456")
+	_check(GameSave.bag_count(d, "kanepe@ff7aa8") == 1 and GameSave.bag_count(d, "kanepe") == 2, "renk: pembe kanepe çantada ayrı, olmayan renk varsayılan sayılır")
+	GameSave.buy_plot(d, "a1")
+	GameSave.build_house(d, "a1", "sirin")
+	var i := GameSave.place(d, "a1", "ic", "kanepe@ff7aa8", Vector2(0, -2))
+	var it: Dictionary = d["plots"]["a1"]["ic"][i]
+	_check(it["id"] == "kanepe" and it["renk"] == "#ff7aa8" and GameSave.bag_count(d, "kanepe@ff7aa8") == 0, "renk: konan eşya rengini korur")
+	GameSave.pick_up(d, "a1", "ic", i)
+	_check(GameSave.bag_count(d, "kanepe@ff7aa8") == 1, "renk: kaldırılan eşya kendi rengiyle çantaya döner")
+	var s := GameSave.sanitize({"bag": {"kanepe@ff7aa8": 1, "kanepe@000000": 2}, "plots": {"a1": {"built": true, "ic": [{"id": "kanepe", "x": 0, "z": 0, "renk": "#ff7aa8"}, {"id": "kanepe", "x": 1, "z": 0, "renk": "mor"}]}}})
+	_check(s["bag"].has("kanepe@ff7aa8") and not s["bag"].has("kanepe@000000") and s["plots"]["a1"]["ic"][0]["renk"] == "#ff7aa8" and not s["plots"]["a1"]["ic"][1].has("renk"), "renk: kayıtta geçersiz renkler temizlenir")
+	var pink := Catalog.make("kanepe@ff7aa8", false)
+	var found := false
+	for mi in pink.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if m != null and m.albedo_color.is_equal_approx(Color("ff7aa8")):
+			found = true
+	pink.free()
+	_check(found, "renk: model seçilen renkte çizilir")
+	var MB = load("res://scripts/map_builder.gd")
+	var rb: Mesh = MB.rbox(Vector3(1.0, 0.4, 0.6), 0.1)
+	var ab := rb.get_aabb()
+	_check(ab.size.is_equal_approx(Vector3(1.0, 0.4, 0.6)) and rb.get_faces().size() > 100, "model: yuvarlak kenarlı kutu doğru boyda ve yumuşak")
+	# gözlük: sap çerçeveye bitişik olmalı (eskiden 4 cm boşluk vardı)
+	var av = load("res://scripts/avatar.gd").new()
+	root.add_child(av)
+	av.setup({"name": "", "accessory": "gozluk"})
+	var parts: Array = av._acc_root.get_children()
+	var rings := parts.filter(func(n): return n is MeshInstance3D and n.mesh is TorusMesh)
+	var gap := 0.0
+	for r in rings:
+		var side := signf(r.position.x)
+		var edge: Vector3 = r.position + Vector3(side * (r.mesh as TorusMesh).outer_radius, 0, 0)
+		var best := INF
+		for n in parts:
+			if n is MeshInstance3D and n.mesh is ArrayMesh:
+				var half_len: float = (n.mesh as Mesh).get_aabb().size.z / 2.0
+				for e in [-1.0, 1.0]:
+					best = minf(best, edge.distance_to(n.position + n.basis.z.normalized() * half_len * e))
+		gap = maxf(gap, best)
+	_check(rings.size() == 2 and gap < 0.012, "aksesuar: gözlüğün sapları çerçeveye bağlı")
+	av.queue_free()
 
 
 func _test_islands() -> void:

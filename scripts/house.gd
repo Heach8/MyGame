@@ -161,7 +161,7 @@ func rebuild() -> void:
 		var list: Array = hd.get(area, [])
 		for i in list.size():
 			var it: Dictionary = list[i]
-			var n := Catalog.make(it["id"])
+			var n := Catalog.make(it["id"], true, str(it.get("renk", "")))
 			n.position = Vector3(float(it["x"]), 0, float(it["z"]))
 			n.rotation.y = float(it["rot"])
 			n.set_meta("index", i)

@@ -81,7 +81,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 	var bag = raw.get("bag", {})
 	if typeof(bag) == TYPE_DICTIONARY:
 		for id in bag:
-			if Catalog.ITEMS.has(str(id)):
+			if Catalog.valid_key(str(id)):
 				var n := clampi(int(bag[id]), 0, 99)
 				if n > 0:
 					out["bag"][str(id)] = n
@@ -130,6 +130,9 @@ static func sanitize_house(house: Dictionary) -> Dictionary:
 			var rot := wrapf(snappedf(float(item.get("rot", 0)), PI / 2.0), 0.0, TAU)
 			var p := clamp_point(area, Vector2(float(item.get("x", 0)), float(item.get("z", 0))), h["tip"], id, rot)
 			var entry := {"id": id, "x": p.x, "z": p.y, "rot": rot}
+			var renk := str(item.get("renk", "")).to_lower()
+			if not renk.is_empty() and Catalog.colors_of(id).has(renk.trim_prefix("#")):
+				entry["renk"] = renk
 			if id == "tarla":
 				Garden.sanitize_tarla(item, entry)
 			h[area].append(entry)
@@ -196,15 +199,17 @@ static func any_built(data: Dictionary) -> bool:
 # ---------- eşyalar ----------
 
 static func can_afford(data: Dictionary, id: String) -> bool:
+	id = Catalog.base_id(id)
 	return Catalog.ITEMS.has(id) and int(data["coins"]) >= int(Catalog.ITEMS[id]["fiyat"])
 
 
-## Satın alır: altını düşer, eşyayı çantaya koyar. Parası yetmezse false.
-static func buy(data: Dictionary, id: String) -> bool:
+## Satın alır: altını düşer, eşyayı (seçilen renkte) çantaya koyar. Parası yetmezse false.
+static func buy(data: Dictionary, id: String, color: String = "") -> bool:
 	if not can_afford(data, id):
 		return false
-	data["coins"] = int(data["coins"]) - int(Catalog.ITEMS[id]["fiyat"])
-	data["bag"][id] = int(data["bag"].get(id, 0)) + 1
+	var key := Catalog.make_key(id, color)
+	data["coins"] = int(data["coins"]) - int(Catalog.ITEMS[Catalog.base_id(id)]["fiyat"])
+	data["bag"][key] = int(data["bag"].get(key, 0)) + 1
 	return true
 
 
@@ -237,9 +242,15 @@ static func bag_count(data: Dictionary, id: String) -> int:
 ## Bu alana konabilecek, çantadaki eşyalar: [[id, adet], ...]
 static func bag_for(data: Dictionary, area: String) -> Array:
 	var out := []
-	for id in Catalog.ITEMS:
-		if Catalog.ITEMS[id]["yer"] == shop_area(area) and bag_count(data, id) > 0:
-			out.append([id, bag_count(data, id)])
+	var order := Catalog.ITEMS.keys()
+	for key in data["bag"]:
+		var id := Catalog.base_id(str(key))
+		if Catalog.ITEMS.has(id) and Catalog.ITEMS[id]["yer"] == shop_area(area) and bag_count(data, key) > 0:
+			out.append([str(key), bag_count(data, key)])
+	out.sort_custom(func(a, b):
+		var ia := order.find(Catalog.base_id(a[0]))
+		var ib := order.find(Catalog.base_id(b[0]))
+		return ia < ib if ia != ib else str(a[0]) < str(b[0]))
 	return out
 
 
@@ -263,6 +274,7 @@ static func area_rect(area: String, tip: String = "sirin") -> Rect2:
 
 ## Döndürülmüş eşyanın yarı genişliği (x) ve yarı derinliği (z).
 static func half_extents(id: String, rot: float) -> Vector2:
+	id = Catalog.base_id(id)
 	if id.is_empty() or not Catalog.ITEMS.has(id):
 		return Vector2(0.25, 0.25)
 	var f := Catalog.footprint(id) / 2.0
@@ -321,8 +333,9 @@ static func blocked_rects(area: String, tip: String) -> Array:
 
 
 ## Çantadaki bir eşyayı alana koyar. Başarılıysa eşyanın listedeki sırası, değilse -1.
-static func place(data: Dictionary, pid: String, area: String, id: String, p: Vector2, rot: float = 0.0) -> int:
-	if not owns(data, pid) or bag_count(data, id) <= 0 or Catalog.ITEMS[id]["yer"] != shop_area(area):
+static func place(data: Dictionary, pid: String, area: String, key: String, p: Vector2, rot: float = 0.0) -> int:
+	var id := Catalog.base_id(key)
+	if not owns(data, pid) or bag_count(data, key) <= 0 or Catalog.ITEMS[id]["yer"] != shop_area(area):
 		return -1
 	var tip := house_tip(data, pid)
 	if not has_area(tip, area):
@@ -334,10 +347,13 @@ static func place(data: Dictionary, pid: String, area: String, id: String, p: Ve
 	var q := clamp_point(area, p, tip, id, rot)
 	if not is_free_spot(area, q, tip, id, rot):
 		return -1
-	data["bag"][id] = bag_count(data, id) - 1
-	if data["bag"][id] <= 0:
-		data["bag"].erase(id)
-	list.append({"id": id, "x": q.x, "z": q.y, "rot": rot})
+	data["bag"][key] = bag_count(data, key) - 1
+	if data["bag"][key] <= 0:
+		data["bag"].erase(key)
+	var entry := {"id": id, "x": q.x, "z": q.y, "rot": rot}
+	if key.contains("@"):
+		entry["renk"] = Catalog.key_color_of(key)
+	list.append(entry)
 	return list.size() - 1
 
 
@@ -378,9 +394,9 @@ static func pick_up(data: Dictionary, pid: String, area: String, index: int) -> 
 	var list: Array = data["plots"][pid][area]
 	if index < 0 or index >= list.size():
 		return false
-	var id: String = list[index]["id"]
+	var key := Catalog.make_key(list[index]["id"], str(list[index].get("renk", "")))
 	list.remove_at(index)
-	data["bag"][id] = bag_count(data, id) + 1
+	data["bag"][key] = bag_count(data, key) + 1
 	return true
 
 
