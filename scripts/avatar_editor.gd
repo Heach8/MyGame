@@ -24,6 +24,7 @@ const SECTIONS := [
 	["alt", "Alt giysi"],
 	["pants", "Alt rengi"],
 	["accessory", "Aksesuar"],
+	["kostum", "Kostüm (giysinin üstüne giyilir)"],
 ]
 
 var look: Dictionary = {}
@@ -88,7 +89,7 @@ func _ready() -> void:
 	scroll.add_child(list)
 	for section in SECTIONS:
 		_add_section(list, str(section[0]), str(section[1]))
-	var hint := _label("Yeni saç modelleri, aksesuarlar ve desenler adadaki Giyim ve Kuaför dükkânında!", 18, true)
+	var hint := _label("Kostümler, yeni saç modelleri, aksesuarlar ve desenler adadaki Giyim ve Kuaför dükkânında!", 18, true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	list.add_child(hint)
 

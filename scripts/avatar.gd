@@ -7,6 +7,7 @@ extends Node3D
 
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Costumes = preload("res://scripts/costumes.gd")
 const MODEL := preload("res://assets/karakter/cocuk.glb")
 const SKIN_SHADER := preload("res://assets/karakter/ten.gdshader")
 const EYE_SHADER := preload("res://assets/karakter/goz.gdshader")
@@ -41,6 +42,12 @@ var _hair_root: Node3D
 var _pattern := ""
 var _accessory_for_hair := ""
 var _pattern_color := Color()
+var _hair_key := ""
+var _costume := ""
+var _costume_nodes: Array = []  # kostüm parçalarını taşıyan kemik bağlantıları
+var cape: Node3D  # süper kahraman pelerini (yürürken arkaya savrulur)
+var _stride := 1.0
+var _cape_swing := 0.0
 
 var skin_mat: ShaderMaterial
 var eye_mat: ShaderMaterial
@@ -142,6 +149,12 @@ func setup(look: Dictionary) -> void:
 
 func apply_look(raw: Dictionary) -> void:
 	var look := AvatarData.sanitize(raw)
+	var costume := str(look.get("kostum", "yok"))
+	var cinfo := Costumes.info(costume)
+	# kostüm altındaki giysiyi değiştirir; kayıtlı görünüm aynı kalır
+	var worn := look.duplicate()
+	worn.merge(Costumes.overrides(costume, look), true)
+	var head_cover := str(cinfo.get("bas", ""))
 	var skin := Color(str(look["skin"]))
 	var hair := Color(str(look["hair"]))
 	skin_mat.set_shader_parameter("skin_color", skin)
@@ -149,8 +162,8 @@ func apply_look(raw: Dictionary) -> void:
 	skin_mat.set_shader_parameter("lip_color", _lip_color(skin))
 	eye_mat.set_shader_parameter("iris_color", Color(str(look["eyes"])))
 	hair_mat.albedo_color = hair
-	_apply_pattern(str(look.get("desen", "duz")), Color(str(look["body"])))
-	pants_mat.albedo_color = Color(str(look["pants"]))
+	_apply_pattern(str(worn.get("desen", "duz")), Color(str(worn["body"])))
+	pants_mat.albedo_color = Color(str(worn["pants"]))
 	label.text = str(look["name"])
 	var girl: bool = str(look.get("beden", "kiz")) == "kiz"
 	for mi in _meshes.values():
@@ -159,18 +172,84 @@ func apply_look(raw: Dictionary) -> void:
 		if count >= 2:
 			m.set_blend_shape_value(0, 1.0 if girl else 0.0)
 			m.set_blend_shape_value(1, 0.0 if girl else 1.0)
-	if look["hair_style"] != _style or (_style == "kivircik" and look["accessory"] != _accessory):
+	# saç: kask takılınca uzun saç kısalır, şapka takılınca bukleler şapkanın içinde kalır
+	var hair_acc := str(look["accessory"])
+	if head_cover == "sapka":
+		hair_acc = "sapka"
+	var hair_key := "%s|%s|%s" % [look["hair_style"], hair_acc, head_cover]
+	if hair_key != _hair_key:
+		_hair_key = hair_key
 		_style = str(look["hair_style"])
-		_accessory_for_hair = str(look["accessory"])
+		_accessory_for_hair = hair_acc
 		var base: String = HAIR_BASE.get(_style, _style)
+		if head_cover == "kask" and base != "topuz":
+			base = "kisa"
 		for s in HAIR_STYLES:
 			if _meshes.has("sac_" + s):
 				_meshes["sac_" + s].visible = s == base
-		_build_hair_extra(_style)
-	_apply_clothes(str(look.get("ust", "tisort")), str(look.get("alt", "pantolon")))
+		_build_hair_extra("" if head_cover == "kask" else _style)
+	_apply_clothes(str(worn.get("ust", "tisort")), str(worn.get("alt", "pantolon")))
 	if look["accessory"] != _accessory:
 		_accessory = str(look["accessory"])
 		_build_accessory(_accessory)
+	# kask bütün aksesuarları, sivri şapka gözlük dışındakileri gizler
+	_acc_root.visible = head_cover == "" or (head_cover == "sapka" and ["gozluk", "gunes_gozluk"].has(_accessory))
+	if costume != _costume:
+		_costume = costume
+		_build_costume(costume)
+	_stride = float(cinfo.get("adim", 1.0))
+
+
+func _build_costume(id: String) -> void:
+	for n in _costume_nodes:
+		n.queue_free()
+	_costume_nodes.clear()
+	cape = null
+	if not Costumes.DATA.has(id):
+		return
+	Costumes.build(self, id)
+
+
+## Kostüm parçası için kemiğe bağlı bir düğüm. Dönen düğümün içinde koordinatlar iskelet
+## uzayındadır (kemiklerin dinlenme duruşu dönüşsüz olduğu için yalnızca öteleme yeter).
+func part(bone: String) -> Node3D:
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone
+	skeleton.add_child(att)
+	_costume_nodes.append(att)
+	var n := Node3D.new()
+	var i: int = _bones.get(bone, -1)
+	if i >= 0:
+		n.position = -skeleton.get_bone_global_rest(i).origin
+	att.add_child(n)
+	return n
+
+
+## Başa bağlı kostüm parçası: koordinatlar aksesuarlarla aynı (baş kemiğine göre).
+func head_part() -> Node3D:
+	var att := BoneAttachment3D.new()
+	att.bone_name = "head"
+	skeleton.add_child(att)
+	_costume_nodes.append(att)
+	return att
+
+
+func head_dims() -> Dictionary:
+	var mid: Array = _info.get("goz_orta", [0.0, 0.06, 0.11])
+	var top: Array = _info.get("kafa_tepe", [0.0, 0.23, 0.02])
+	var front: float = _info.get("kafa_on", 0.17)
+	var back: float = _info.get("kafa_arka", -0.15)
+	return {"top_y": top[1], "eye_y": mid[1], "eye_z": mid[2], "width": _info.get("kafa_genislik", 0.26), "front": front, "back": back, "mid_z": (front + back) * 0.5}
+
+
+func cloth(color: Color, roughness: float) -> StandardMaterial3D:
+	return _cloth(color, roughness)
+
+
+func add_mesh(parent: Node3D, m: Mesh, material: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := _mesh(parent, m, material, pos)
+	mi.layers = 2  # çıkartmalar (Decal) yalnızca 1. katmandaki giysiye düşsün
+	return mi
 
 
 ## Seçilen üst ve alt giysiyi gösterir, gerisini gizler. Kolsuzda kollar, şort/etek/elbisede
@@ -462,6 +541,9 @@ func _apply_pattern(kind: String, color: Color) -> void:
 		return
 	_pattern = kind
 	_pattern_color = color
+	var sequins := kind == "pul"
+	body_mat.metallic = 0.55 if sequins else 0.0
+	body_mat.roughness = 0.32 if sequins else 0.92
 	if kind == "duz" or kind.is_empty():
 		body_mat.albedo_texture = null
 		body_mat.uv1_triplanar = false
@@ -488,6 +570,16 @@ static func pattern_texture(kind: String, color: Color) -> ImageTexture:
 			var u := float(x) / n
 			var v := float(y) / n
 			match kind:
+				"pul":
+					# sahne ceketi pulları: küçük parlak daireler, her biri biraz farklı ton
+					var cx2 := fposmod(float(x), 8.0) - 4.0
+					var cy2 := fposmod(float(y) + (4.0 if (x / 8) % 2 == 1 else 0.0), 8.0) - 4.0
+					var shade := MapBuilder.hash01(float(x / 8), float(y / 8), 4)
+					if cx2 * cx2 + cy2 * cy2 < 10.0:
+						img.set_pixel(x, y, color.lightened(0.15 + shade * 0.35))
+					else:
+						img.set_pixel(x, y, color.darkened(0.25))
+					continue
 				"cizgili":
 					on = (y % 16) < 6
 				"puantiye":
@@ -583,10 +675,10 @@ func animate(speed: float, delta: float, in_air: bool) -> void:
 	var breathe := sin(_time * 1.7)
 
 	# Bacaklar: öne giden bacakta diz bükülür, yere basan bacak düzleşir; basan ayak yere paralel.
-	var swing := 0.62 * a
+	var swing := 0.62 * a * _stride
 	# (pozitif açı bacağı arkaya götürür; diz, bacak arkadan öne gelirken bükülür)
-	var knee_l := maxf(0.0, c) * 1.05 * a + 0.04
-	var knee_r := maxf(0.0, -c) * 1.05 * a + 0.04
+	var knee_l := maxf(0.0, c) * 1.05 * a * _stride + 0.04
+	var knee_r := maxf(0.0, -c) * 1.05 * a * _stride + 0.04
 	_leg("L", -s * swing - 0.55 * _air, knee_l + 1.0 * _air, c)
 	_leg("R", s * swing + 0.1 * _air, knee_r + 0.4 * _air, -c)
 
@@ -614,6 +706,11 @@ func animate(speed: float, delta: float, in_air: bool) -> void:
 	_rot("head", Quaternion(Vector3.UP, head_yaw * 0.6) * Quaternion(Vector3.RIGHT, -head_pitch * 0.6))
 	for side in ["L", "R"]:
 		_rot("eye_" + side, Quaternion(Vector3.UP, _look_at.x * 0.5) * Quaternion(Vector3.RIGHT, -_look_at.y * 0.6))
+	if cape != null:
+		# pelerin koşarken arkaya savrulur, dururken hafifçe dalgalanır
+		var want := 0.06 + 0.55 * _amp + 0.45 * _air + sin(_time * 2.3) * 0.03
+		_cape_swing = lerpf(_cape_swing, want, minf(1.0, delta * 5.0))
+		cape.rotation.x = _cape_swing
 	_blink()
 
 
