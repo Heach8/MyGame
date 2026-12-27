@@ -14,3 +14,11 @@ Renk dokusu griye çevrilip ortalaması 0.5 olacak şekilde düzenlendi (renk oy
 | kiremit | clay_roof_tiles |
 | tahta | wood_planks |
 | kabuk | bark_brown_02 |
+| kumas | hessian_230 |
+| kadife | velour_velvet |
+| parke | laminate_floor_02 |
+| mermer | marble_01 |
+| tugla | red_brick_03 |
+| mese | oak_veneer_01 |
+
+`_a` ile biten dosyalar `StandardMaterial3D` için açık tonlu ayrıntıdır (doğrusal ortalama ~0.88): malzemenin rengi (`albedo_color`) korunur, doku yalnız damar/desen katar. `Visuals.textured()` kullanır.
