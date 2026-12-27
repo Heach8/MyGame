@@ -4,6 +4,7 @@ extends RefCounted
 ## Açı 0 = +z (güney), 90 derece = +x (doğu). Nokta = merkez + (sin a, cos a) * yarıçap.
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 
 const MAIN_CENTER := Vector2.ZERO
 const MAIN_BASE := 74.0
@@ -93,7 +94,7 @@ static func build(parent: Node3D) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(2400, 2400)
 	water.mesh = plane
-	water.material_override = MapBuilder.mat(Color("37a6d8"), 0.15)
+	water.material_override = Visuals.water_material(MAIN_CENTER, MAIN_BASE + BEACH, luna_center(), LUNA_BASE + BEACH)
 	water.position = Vector3(60, -0.45, 0)
 	parent.add_child(water)
 	_build_island(parent, "AnaAda", MAIN_CENTER, true)
@@ -106,6 +107,8 @@ static func _build_island(parent: Node3D, island_name: String, c: Vector2, main:
 	grass.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sand := SurfaceTool.new()
 	sand.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foam := SurfaceTool.new()
+	foam.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var center := Vector3(c.x, 0.0, c.y)
 	for i in SEGMENTS:
 		var a0 := TAU * i / SEGMENTS
@@ -127,16 +130,30 @@ static func _build_island(parent: Node3D, island_name: String, c: Vector2, main:
 		var i0 := center + d0 * (r0 - 0.4) + Vector3(0, -0.02, 0)
 		var i1 := center + d1 * (r1 - 0.4) + Vector3(0, -0.02, 0)
 		_quad(sand, i1, i0, s0, s1)
+		# kıyı köpüğü: kumun denize girdiği çizginin iki yanında ince şerit
+		var wet := BEACH * 0.55
+		var f0a := center + d0 * (r0 + wet - 1.2) + Vector3(0, -0.41, 0)
+		var f1a := center + d1 * (r1 + wet - 1.2) + Vector3(0, -0.41, 0)
+		var f0b := center + d0 * (r0 + wet + 1.6) + Vector3(0, -0.41, 0)
+		var f1b := center + d1 * (r1 + wet + 1.6) + Vector3(0, -0.41, 0)
+		foam.set_uv(Vector2(0, 0))
+		foam.add_vertex(f1a)
+		foam.set_uv(Vector2(0, 0))
+		foam.add_vertex(f0a)
+		foam.set_uv(Vector2(0, 1))
+		foam.add_vertex(f0b)
+		foam.set_uv(Vector2(0, 0))
+		foam.add_vertex(f1a)
+		foam.set_uv(Vector2(0, 1))
+		foam.add_vertex(f0b)
+		foam.set_uv(Vector2(0, 1))
+		foam.add_vertex(f1b)
 	grass.generate_normals()
 	sand.generate_normals()
 	var grass_mesh := grass.commit()
 	var sand_mesh := sand.commit()
-	var gm := MapBuilder.mat(Color("6cc26a") if main else Color("7fcf6f"), 0.95)
-	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	gm.metallic_specular = 0.0
-	var sm := MapBuilder.mat(Color("f3dca4"))
-	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sm.metallic_specular = 0.1
+	var gm := Visuals.grass_material(Color("5fb35a") if main else Color("6fc062"))
+	var sm := Visuals.sand_material()
 	var root := Node3D.new()
 	root.name = island_name
 	parent.add_child(root)
@@ -149,6 +166,12 @@ static func _build_island(parent: Node3D, island_name: String, c: Vector2, main:
 	si.mesh = sand_mesh
 	si.material_override = sm
 	root.add_child(si)
+	var fi := MeshInstance3D.new()
+	fi.name = "Kopuk"
+	fi.mesh = foam.commit()
+	fi.material_override = Visuals.foam_material()
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(fi)
 	var body := StaticBody3D.new()
 	body.name = "Zemin"
 	for m in [grass_mesh, sand_mesh]:
@@ -180,8 +203,7 @@ static func _build_bridge(parent: Node3D) -> void:
 			_quad(deck, Vector3(xa, ya, side), Vector3(xb, yb, side), Vector3(xb, yb - 0.45, side), Vector3(xa, ya - 0.45, side))
 	deck.generate_normals()
 	var deck_mesh := deck.commit()
-	var wood := MapBuilder.mat(Color("c98b52"))
-	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wood := Visuals.surface(Color("c98b52"), "tahta", 0.8, 0.8, 0.8)
 	var mi := MeshInstance3D.new()
 	mi.mesh = deck_mesh
 	mi.material_override = wood

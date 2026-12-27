@@ -7,6 +7,7 @@ signal ride_finished(kind: String)
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
 const Islands = preload("res://scripts/islands.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
 const BalloonGameScript = preload("res://scripts/balloon_game.gd")
 const MoleGameScript = preload("res://scripts/mole_game.gd")
@@ -224,11 +225,11 @@ func update_board(lines: Array) -> void:
 # ---------- kurulum ----------
 
 func _build_paths() -> void:
-	var stone := MapBuilder.mat(Color("e8dcc4"))
+	var stone := Visuals.path_material(Color("d9ccb0"))
 	var path_len := -gate_x + 8.0
 	_add(MapBuilder.box(Vector3(path_len, 0.04, 4.0)), stone, Vector3(gate_x - 8.0 + path_len / 2.0, 0.02, 0))
 	_add(MapBuilder.cyl(9.0, 9.0, 0.05, 40), stone, Vector3(0, 0.025, 0))
-	_add(MapBuilder.cyl(7.0, 7.0, 0.06, 40), MapBuilder.mat(Color("f3e6cc")), Vector3(0, 0.03, 0))
+	_add(MapBuilder.cyl(7.0, 7.0, 0.06, 40), Visuals.path_material(Color("eadcbf")), Vector3(0, 0.03, 0))
 	# meydandan oyunlara giden yollar
 	for target in [Vector3(-14, 0, -10), Vector3(-14, 0, 10), Vector3(22, 0, 0), WHEEL_POS, CAROUSEL_POS, RACE_POS + Vector3(-4.6, 0, -6.6)]:
 		var flat := Vector2(target.x, target.z)
@@ -357,11 +358,11 @@ func _build_carousel() -> void:
 	root.name = "Atlikarinca"
 	root.position = CAROUSEL_POS
 	add_child(root)
-	_add(MapBuilder.cyl(CAROUSEL_R + 0.3, CAROUSEL_R + 0.5, 0.35, 40), MapBuilder.mat(Color("b48cff")), Vector3(0, 0.175, 0), root)
+	_add(MapBuilder.cyl(CAROUSEL_R + 0.3, CAROUSEL_R + 0.5, 0.35, 40), Visuals.painted(Color("b48cff")), Vector3(0, 0.175, 0), root)
 	_carousel = Node3D.new()
 	_carousel.position = Vector3(0, 0.35, 0)
 	root.add_child(_carousel)
-	_add(MapBuilder.cyl(CAROUSEL_R, CAROUSEL_R, 0.14, 40), MapBuilder.mat(Color("fff1d6")), Vector3(0, 0.07, 0), _carousel)
+	_add(MapBuilder.cyl(CAROUSEL_R, CAROUSEL_R, 0.14, 40), Visuals.wood(Color("e8c89a")), Vector3(0, 0.07, 0), _carousel)
 	_add(MapBuilder.cyl(0.85, 0.85, 4.0, 20), MapBuilder.mat(Color("ffcf33"), 0.3), Vector3(0, 2.0, 0), _carousel)
 	var gold := MapBuilder.mat(Color("ffd23f"), 0.25)
 	gold.metallic = 0.6
@@ -396,19 +397,19 @@ func _build_carousel() -> void:
 ## Atlıkarınca atı: gövdesi yerel x boyunca (dönüş yönüne bakar).
 func _make_horse(color: Color) -> Node3D:
 	var n := Node3D.new()
-	var m := MapBuilder.mat(color, 0.4)
-	var body := _add(MapBuilder.sphere(0.36, 14, 10), m, Vector3.ZERO, n)
+	var m := Visuals.plastic(color, 0.25)
+	var body := _add(MapBuilder.sphere(0.36, 20, 14), m, Vector3.ZERO, n)
 	body.scale = Vector3(1.6, 0.85, 0.75)
-	var neck := _add(MapBuilder.box(Vector3(0.22, 0.55, 0.22)), m, Vector3(0.45, 0.32, 0), n)
+	var neck := _add(MapBuilder.rbox(Vector3(0.22, 0.55, 0.22), 0.08), m, Vector3(0.45, 0.32, 0), n)
 	neck.rotation.z = -0.5
-	var head := _add(MapBuilder.box(Vector3(0.46, 0.22, 0.22)), m, Vector3(0.7, 0.55, 0), n)
+	var head := _add(MapBuilder.rbox(Vector3(0.46, 0.22, 0.22), 0.08), m, Vector3(0.7, 0.55, 0), n)
 	head.rotation.z = -0.3
 	_add(MapBuilder.box(Vector3(0.1, 0.28, 0.24)), MapBuilder.mat(Color("8a5a3b")), Vector3(0.48, 0.55, 0), n)
 	for lx in [-0.35, 0.35]:
 		for lz in [-0.12, 0.12]:
-			var leg := _add(MapBuilder.box(Vector3(0.09, 0.5, 0.09)), m, Vector3(lx, -0.38, lz), n)
+			var leg := _add(MapBuilder.rbox(Vector3(0.09, 0.5, 0.09), 0.035), m, Vector3(lx, -0.38, lz), n)
 			leg.rotation.z = 0.35 if lx > 0 else -0.35
-	_add(MapBuilder.box(Vector3(0.38, 0.08, 0.5)), MapBuilder.mat(Color("e35d5b")), Vector3(-0.02, 0.3, 0), n)
+	_add(MapBuilder.rbox(Vector3(0.38, 0.08, 0.5), 0.03), Visuals.plastic(Color("e35d5b")), Vector3(-0.02, 0.3, 0), n)
 	var tail := _add(MapBuilder.box(Vector3(0.08, 0.42, 0.08)), MapBuilder.mat(Color("8a5a3b")), Vector3(-0.6, -0.05, 0), n)
 	tail.rotation.z = 0.5
 	return n
@@ -419,7 +420,7 @@ func _build_board() -> void:
 	board.name = "GorevPanosu"
 	board.position = Vector3(gate_x + 6.0, 0, -5.0)
 	add_child(board)
-	var wood := MapBuilder.mat(Color("8a5a3b"))
+	var wood := Visuals.wood(Color("8a5a3b"))
 	for x in [-1.3, 1.3]:
 		_add(MapBuilder.box(Vector3(0.18, 3.0, 0.18)), wood, Vector3(x, 1.5, 0), board)
 	_add(MapBuilder.box(Vector3(3.0, 2.0, 0.16)), MapBuilder.mat(Color("fff1d6")), Vector3(0, 2.0, 0), board)

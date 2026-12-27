@@ -24,6 +24,7 @@ const Islands = preload("res://scripts/islands.gd")
 const LunaparkScript = preload("res://scripts/lunapark.gd")
 const Seasons = preload("res://scripts/seasons.gd")
 const WinterScript = preload("res://scripts/winter.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 const Pets = preload("res://scripts/pets.gd")
 const PetScript = preload("res://scripts/pet.gd")
 const PetPanelScript = preload("res://scripts/pet_panel.gd")
@@ -345,12 +346,16 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
+	Visuals.apply_environment(env, sun)
+	# CI'daki ekran görüntüleri GPU'suz (yazılımla) çizilir: orada kenar yumuşatmayı kapat ki adım dakikalarca sürmesin
+	if OS.get_environment("HIZLI_CIZIM") == "1":
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 
 
 func _build_ground() -> void:
 	Islands.build(self)
 	# meydandan köprüye giden taş yol ve "Lunapark" tabelası
-	var stone := MapBuilder.mat(Color("e8dcc4"))
+	var stone := Visuals.path_material(Color("d9ccb0"))
 	var x0 := 9.0
 	var x1 := Islands.bridge_start() + 0.5
 	var road := MeshInstance3D.new()

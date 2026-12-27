@@ -500,8 +500,11 @@ func _test_game_flow() -> void:
 	var m1: Dictionary = mole._targets[1]
 	m0["bad"] = false
 	m1["bad"] = false
-	m0["node"].position.y = mole.UP_Y
-	m1["node"].position.y = mole.DOWN_Y
+	# rastgele delikler üst üste görünebiliyordu (biri öbürünün önünde): aynı sıradaki iki uç deliği kullan
+	m0["hole"] = 6
+	m1["hole"] = 8
+	m0["node"].position = Vector3(mole.HOLES[6].x, mole.UP_Y, mole.HOLES[6].y)
+	m1["node"].position = Vector3(mole.HOLES[8].x, mole.DOWN_Y, mole.HOLES[8].y)
 	var p1: Vector2 = mole._cam.unproject_position(m1["node"].to_global(m1["aim"]))
 	_check(not mole.try_hit(p1), "oyun: delikteki köstebek vurulamaz")
 	var p0: Vector2 = mole._cam.unproject_position(m0["node"].to_global(m0["aim"]))
