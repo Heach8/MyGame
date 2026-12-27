@@ -107,7 +107,12 @@ uniform float spec = 0.25;
 uniform float bump = 0.8;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D micro_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D micro_nrm : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D detail_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D detail_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D snow_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D snow_nrm : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform float detail_scale = 0.5;
+uniform float detail_strength = 1.0;
 
 varying vec3 wpos;
 
@@ -120,37 +125,45 @@ void fragment() {
 	float m = texture(macro_tex, uv * 0.018).r;
 	float m2 = texture(macro_tex, uv * 0.061 + vec2(0.37, 0.11)).r;
 	float d = texture(micro_tex, uv * tile).r;
-	float d2 = texture(micro_tex, uv * tile * 3.7 + vec2(0.5)).r;
+	// gerçek fotoğraf dokusundan ayrıntı; iki ölçek karıştırılır ki tekrar belli olmasın
+	vec2 duv = uv * detail_scale;
+	vec2 duv2 = uv * detail_scale * 0.37 + vec2(0.31, 0.77);
+	float pd = mix(texture(detail_tex, duv).r, texture(detail_tex, duv2).r, 0.35);
 	vec3 c = mix(color_dark, color_light, smoothstep(0.25, 0.75, m * 0.7 + d * 0.3));
 	c = mix(c, color_dry, dry_amount * smoothstep(0.55, 0.85, m2));
-	c *= 0.82 + 0.28 * d2;
+	c *= mix(1.0, pd * 2.0, detail_strength);
 	// kar: rüzgârın yığdığı tümsekler, gölgede mavimsi çukurlar
-	vec3 sn = vec3(0.97, 0.98, 1.0) * (0.9 + 0.14 * d);
-	sn = mix(sn, vec3(0.80, 0.86, 0.96), smoothstep(0.35, 0.8, m2) * 0.45 + (1.0 - d2) * 0.12);
+	float sd = texture(snow_tex, uv * 0.35).r;
+	vec3 sn = vec3(0.97, 0.98, 1.0) * (0.86 + 0.24 * sd);
+	sn = mix(sn, vec3(0.80, 0.86, 0.96), smoothstep(0.35, 0.8, m2) * 0.4);
 	c = mix(c, sn, snow);
 	ALBEDO = c;
 	ROUGHNESS = mix(rough, 0.7, snow);
 	SPECULAR = mix(spec, 0.5, snow);
-	vec3 n1 = texture(micro_nrm, uv * tile).rgb;
-	vec3 n2 = texture(micro_nrm, uv * tile * 3.7).rgb;
-	NORMAL_MAP = normalize(mix(n1, n2, 0.5) * 2.0 - 1.0) * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = bump + snow * 0.8;
+	vec3 n1 = texture(detail_nrm, duv).rgb;
+	vec3 n2 = texture(snow_nrm, uv * 0.35).rgb;
+	NORMAL_MAP = mix(n1, n2, snow);
+	NORMAL_MAP_DEPTH = bump;
 }
 """
 
 
 ## Çimen: iki tonlu yeşil, yer yer kuru lekeler ve ince kabartma.
 static func grass_material(base: Color) -> ShaderMaterial:
-	var m := _ground(base.lightened(0.15), base.darkened(0.25), Color("a9b866"), 0.18)
+	var m := _ground(base.lightened(0.15), base.darkened(0.25), Color("a9b866"), 0.18, "cimen")
 	m.set_shader_parameter("tile", 0.55)
-	m.set_shader_parameter("bump", 0.9)
+	m.set_shader_parameter("detail_scale", 0.45)
+	m.set_shader_parameter("detail_strength", 0.8)
+	m.set_shader_parameter("bump", 1.0)
 	return m
 
 
 ## Kum: ince taneli, ıslak kıyıya doğru biraz koyu.
 static func sand_material() -> ShaderMaterial:
-	var m := _ground(Color("f1dcaa"), Color("d2b47c"), Color("e8d2a0"), 0.0)
+	var m := _ground(Color("f1dcaa"), Color("d2b47c"), Color("e8d2a0"), 0.0, "kum")
 	m.set_shader_parameter("tile", 1.4)
+	m.set_shader_parameter("detail_scale", 0.4)
+	m.set_shader_parameter("detail_strength", 0.6)
 	m.set_shader_parameter("rough", 0.9)
 	m.set_shader_parameter("spec", 0.3)
 	m.set_shader_parameter("bump", 0.5)
@@ -159,13 +172,15 @@ static func sand_material() -> ShaderMaterial:
 
 ## Taş/toprak yol gibi açık renkli yüzeyler için.
 static func path_material(base: Color) -> ShaderMaterial:
-	var m := _ground(base.lightened(0.05), base.darkened(0.18), base.darkened(0.08), 0.4)
+	var m := _ground(base.lightened(0.05), base.darkened(0.1), base.darkened(0.08), 0.3, "tas_yol")
 	m.set_shader_parameter("tile", 0.9)
-	m.set_shader_parameter("bump", 1.0)
+	m.set_shader_parameter("detail_scale", 0.45)
+	m.set_shader_parameter("detail_strength", 0.9)
+	m.set_shader_parameter("bump", 1.2)
 	return m
 
 
-static func _ground(light: Color, dark: Color, dry: Color, dry_amount: float) -> ShaderMaterial:
+static func _ground(light: Color, dark: Color, dry: Color, dry_amount: float, detail: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader("zemin", GROUND_SHADER)
 	m.set_shader_parameter("color_light", light)
@@ -174,8 +189,16 @@ static func _ground(light: Color, dark: Color, dry: Color, dry_amount: float) ->
 	m.set_shader_parameter("dry_amount", dry_amount)
 	m.set_shader_parameter("macro_tex", noise("makro", 256, 0.012, 4))
 	m.set_shader_parameter("micro_tex", noise("mikro", 256, 0.06, 3))
-	m.set_shader_parameter("micro_nrm", noise("mikro", 256, 0.06, 3, true, 3.0))
+	m.set_shader_parameter("detail_tex", tex(detail))
+	m.set_shader_parameter("detail_nrm", tex(detail + "_n"))
+	m.set_shader_parameter("snow_tex", tex("kar"))
+	m.set_shader_parameter("snow_nrm", tex("kar_n"))
 	return m
+
+
+## assets/doku içindeki doku (Poly Haven CC0 fotoğraflarından, gri ayrıntı + normal).
+static func tex(name: String) -> Texture2D:
+	return load("res://assets/doku/%s.jpg" % name)
 
 
 ## Zemine kar yağdırır (0 = yok, 1 = tamamen beyaz). Eski düz malzemeleri de destekler.
@@ -350,52 +373,113 @@ static func leaf_material(color: Color, lump := 0.12, lo := 1.2, hi := 3.6) -> S
 	return m
 
 
-# ---------- ağaç kabuğu, ahşap ----------
+# ---------- duvar, çatı, ahşap, kabuk: renkli + gerçek doku ayrıntısı ----------
 
-## Dikine çizgili kabuk/ahşap dokusu (StandardMaterial3D, üç düzlemli eşleme).
-static func bark_material(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.albedo_texture = _streak("kabuk", color)
-	m.normal_enabled = true
-	m.normal_texture = _streak_normal("kabuk")
-	m.normal_scale = 1.2
-	m.roughness = 0.9
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(2.0, 0.6, 2.0)
+const SURFACE_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+
+uniform vec3 color : source_color = vec3(1.0);
+uniform float scale = 1.0;
+uniform float strength = 0.8;
+uniform float rough = 0.85;
+uniform float bump = 1.0;
+uniform sampler2D detail_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D detail_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+
+varying vec3 wpos;
+varying vec3 wnrm;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	// üç düzlemli eşleme: UV gerekmez, her yüzey dünyada aynı ölçekte dokulanır
+	vec3 b = pow(abs(wnrm), vec3(4.0));
+	b /= (b.x + b.y + b.z);
+	vec2 ux = wpos.zy * scale;
+	vec2 uy = wpos.xz * scale;
+	vec2 uz = wpos.xy * scale;
+	float d = texture(detail_tex, ux).r * b.x + texture(detail_tex, uy).r * b.y + texture(detail_tex, uz).r * b.z;
+	vec3 n = texture(detail_nrm, ux).rgb * b.x + texture(detail_nrm, uy).rgb * b.y + texture(detail_nrm, uz).rgb * b.z;
+	ALBEDO = color * mix(1.0, d * 2.0, strength);
+	ROUGHNESS = rough;
+	NORMAL_MAP = n;
+	NORMAL_MAP_DEPTH = bump;
+}
+"""
+
+static var _surface_cache := {}
+
+
+## Düz renkli yüzeye gerçek doku ayrıntısı ekler. kind: siva, kiremit, tahta, kabuk, tas_yol
+static func surface(color: Color, kind: String, scale := 1.0, strength := 0.8, rough := 0.85) -> ShaderMaterial:
+	var key := "%s_%s_%.2f_%.2f" % [color.to_html(false), kind, scale, strength]
+	if _surface_cache.has(key):
+		return _surface_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = _shader("yuzey", SURFACE_SHADER)
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("scale", scale)
+	m.set_shader_parameter("strength", strength)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("detail_tex", tex(kind))
+	m.set_shader_parameter("detail_nrm", tex(kind + "_n"))
+	_surface_cache[key] = m
 	return m
 
 
-static func _streak(key: String, _c: Color) -> NoiseTexture2D:
-	var k := "cizgi_" + key
-	if _noise_cache.has(k):
-		return _noise_cache[k]
-	var n := FastNoiseLite.new()
-	n.seed = 77
-	n.noise_type = FastNoiseLite.TYPE_CELLULAR
-	n.frequency = 0.05
-	n.fractal_octaves = 2
-	n.fractal_type = FastNoiseLite.FRACTAL_FBM
-	var t := NoiseTexture2D.new()
-	t.width = 128
-	t.height = 128
-	t.seamless = true
-	t.noise = n
-	var g := Gradient.new()
-	g.set_color(0, Color(0.7, 0.7, 0.7))
-	g.set_color(1, Color(1.0, 1.0, 1.0))
-	t.color_ramp = g
-	_noise_cache[k] = t
-	return t
+static func bark_material(color: Color) -> ShaderMaterial:
+	return surface(color, "kabuk", 1.6, 0.9, 0.9)
 
 
-static func _streak_normal(key: String) -> NoiseTexture2D:
-	var k := "cizgin_" + key
-	if _noise_cache.has(k):
-		return _noise_cache[k]
-	var t: NoiseTexture2D = _streak(key, Color.WHITE).duplicate()
-	t.color_ramp = null
-	t.as_normal_map = true
-	t.bump_strength = 4.0
-	_noise_cache[k] = t
-	return t
+# ---------- lunapark oyunları: boyalı tahta, parlak plastik, tüylü yüzey ----------
+
+## Ahşap (gerçek tahta dokusu, rengi verilen tonda).
+static func wood(color: Color) -> ShaderMaterial:
+	return surface(color, "tahta", 1.3, 0.8, 0.8)
+
+
+## Boyalı tahta: rengi canlı kalır, altından tahta damarı hafifçe seçilir.
+static func painted(color: Color) -> ShaderMaterial:
+	return surface(color, "tahta", 1.0, 0.3, 0.6)
+
+
+static var _plastic_cache := {}
+
+
+## Parlak plastik/lastik (oyuncak ördek, balon, çekiç): üstte cila katmanı.
+static func plastic(color: Color, rough := 0.3) -> StandardMaterial3D:
+	var key := "%s_%.2f" % [color.to_html(false), rough]
+	if _plastic_cache.has(key):
+		return _plastic_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.7
+	m.clearcoat_roughness = 0.15
+	m.rim_enabled = true
+	m.rim = 0.25
+	m.rim_tint = 0.6
+	_plastic_cache[key] = m
+	return m
+
+
+## Tüylü yumuşak yüzey (köstebek, tavşan): kenarlarda ışık saçılır, parlamaz.
+static func fur(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 1.0
+	m.metallic_specular = 0.2
+	m.rim_enabled = true
+	m.rim = 0.45
+	m.rim_tint = 0.8
+	m.normal_enabled = true
+	m.normal_texture = noise("tuy", 128, 0.35, 2, true, 3.0)
+	m.normal_scale = 0.6
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(4, 4, 4)
+	return m

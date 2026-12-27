@@ -25,7 +25,7 @@ func _init() -> void:
 	duration = 40.0
 	cam_pos = Vector3(0, 3.1, 2.7)
 	cam_target = Vector3(0, 0.8, -0.2)
-	_body_mat = MapBuilder.mat(Color("8a5a3b"), 0.8)
+	_body_mat = Visuals.fur(Color("8a5a3b"))
 	_gold_mat = MapBuilder.mat(Color("ffcf33"), 0.25)
 	_gold_mat.metallic = 0.5
 	_gold_mat.emission_enabled = true
@@ -94,7 +94,7 @@ func _on_hit(m: Dictionary) -> void:
 func _make_bunny() -> Node3D:
 	var n := Node3D.new()
 	n.name = "Tavsan"
-	var white := MapBuilder.mat(Color("f7f7f7"), 0.8)
+	var white := Visuals.fur(Color("f7f7f7"))
 	var pink := MapBuilder.mat(Color("ff9ec4"), 0.6)
 	var dark := MapBuilder.mat(Color("1f2a44"), 0.3)
 	var body := MeshInstance3D.new()
@@ -139,7 +139,7 @@ func _make_mole(gold: bool) -> Node3D:
 	n.add_child(body)
 	var belly := MeshInstance3D.new()
 	belly.mesh = MapBuilder.sphere(0.2, 12, 8)
-	belly.material_override = MapBuilder.mat(Color("f1d3b0"))
+	belly.material_override = Visuals.fur(Color("f1d3b0"))
 	belly.position = Vector3(0, -0.02, 0.16)
 	belly.scale = Vector3(1.0, 1.1, 0.6)
 	n.add_child(belly)
@@ -158,24 +158,24 @@ func _make_mole(gold: bool) -> Node3D:
 	if gold:
 		var hat := MeshInstance3D.new()
 		hat.mesh = MapBuilder.cyl(0.14, 0.2, 0.16, 12)
-		hat.material_override = MapBuilder.mat(Color("e35d5b"))
+		hat.material_override = Visuals.plastic(Color("e35d5b"))
 		hat.position = Vector3(0, 0.4, 0)
 		n.add_child(hat)
 	return n
 
 
 func _build_stand() -> void:
-	var wood := MapBuilder.mat(Color("6fbf5a"))
+	var wood := Visuals.painted(Color("6fbf5a"))
 	_add(MapBuilder.box(Vector3(3.8, TABLE_TOP, 2.6)), wood, Vector3(0, TABLE_TOP / 2.0, 0.05))
-	_add(MapBuilder.box(Vector3(3.9, 0.08, 2.7)), MapBuilder.mat(Color("c98b52")), Vector3(0, TABLE_TOP + 0.01, 0.05))
+	_add(MapBuilder.box(Vector3(3.9, 0.08, 2.7)), Visuals.wood(Color("c98b52")), Vector3(0, TABLE_TOP + 0.01, 0.05))
 	var dirt := MapBuilder.mat(Color("3b2a20"))
 	for h in HOLES:
 		_add(MapBuilder.cyl(0.36, 0.36, 0.02, 20), dirt, Vector3(h.x, TABLE_TOP + 0.06, h.y))
-		var ring := _add(MapBuilder.cyl(0.42, 0.42, 0.03, 20), MapBuilder.mat(Color("8a5a3b")), Vector3(h.x, TABLE_TOP + 0.045, h.y))
+		var ring := _add(MapBuilder.cyl(0.42, 0.42, 0.03, 20), Visuals.wood(Color("8a5a3b")), Vector3(h.x, TABLE_TOP + 0.045, h.y))
 		ring.scale = Vector3(1, 1, 1)
 	# ön yüzde renkli şerit
 	for i in 7:
-		_add(MapBuilder.box(Vector3(0.54, 0.7, 0.04)), MapBuilder.mat(Color("ffcf33") if i % 2 == 0 else Color("5bb3ff")), Vector3(-1.62 + i * 0.54, 0.45, 1.37))
+		_add(MapBuilder.box(Vector3(0.54, 0.7, 0.04)), Visuals.painted(Color("ffcf33") if i % 2 == 0 else Color("5bb3ff")), Vector3(-1.62 + i * 0.54, 0.45, 1.37))
 	_awning(3.6, Color("6ad08a"), Color("ffffff"))
 	_sign("Köstebek Vur!", Color("ffcf33"), Vector3(0, 3.3, 0.2))
 	# süs: tokmak
@@ -185,11 +185,11 @@ func _build_stand() -> void:
 	add_child(mallet)
 	var handle := MeshInstance3D.new()
 	handle.mesh = MapBuilder.cyl(0.04, 0.04, 0.8, 8)
-	handle.material_override = MapBuilder.mat(Color("c98b52"))
+	handle.material_override = Visuals.wood(Color("c98b52"))
 	mallet.add_child(handle)
 	var head := MeshInstance3D.new()
 	head.mesh = MapBuilder.cyl(0.14, 0.14, 0.36, 14)
-	head.material_override = MapBuilder.mat(Color("e35d5b"))
+	head.material_override = Visuals.plastic(Color("e35d5b"))
 	head.position = Vector3(0, 0.4, 0)
 	head.rotation.x = PI / 2.0
 	mallet.add_child(head)

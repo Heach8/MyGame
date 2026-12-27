@@ -27,15 +27,15 @@ func _init() -> void:
 	duration = 40.0
 	cam_pos = Vector3(0, 2.35, 1.9)
 	cam_target = Vector3(0, 1.25, -2.4)
-	_yellow = MapBuilder.mat(Color("ffd23f"), 0.4)
+	_yellow = Visuals.plastic(Color("ffd23f"), 0.25)
 	_gold = MapBuilder.mat(Color("ffcf33"), 0.2)
 	_gold.metallic = 0.6
 	_gold.emission_enabled = true
 	_gold.emission = Color("ffb300")
 	_gold.emission_energy_multiplier = 0.45
-	_orange = MapBuilder.mat(Color("ff8c42"))
+	_orange = Visuals.plastic(Color("ff8c42"))
 	_black = MapBuilder.mat(Color("1f2a44"), 0.3)
-	_frog = MapBuilder.mat(Color("4caf50"), 0.5)
+	_frog = Visuals.plastic(Color("4caf50"), 0.3)
 	_frog_belly = MapBuilder.mat(Color("c5e1a5"), 0.6)
 
 
@@ -172,21 +172,21 @@ func _make_frog(dir: float) -> Node3D:
 
 
 func _build_stand() -> void:
-	var blue := MapBuilder.mat(Color("4f7cd6"))
-	var water := MapBuilder.mat(Color("5bc8f0"), 0.1)
-	var wood := MapBuilder.mat(Color("c98b52"))
+	var blue := Visuals.painted(Color("4f7cd6"))
+	var water := Visuals.plastic(Color("3fb2e0"), 0.05)
+	var wood := Visuals.wood(Color("c98b52"))
 	# arka duvar ve yan paneller
 	_add(MapBuilder.box(Vector3(6.2, 3.0, 0.2)), blue, Vector3(0, 1.5, -3.3))
 	for x in [-EDGE - 0.15, EDGE + 0.15]:
-		_add(MapBuilder.box(Vector3(0.3, 2.8, 3.6)), MapBuilder.mat(Color("e35d5b")), Vector3(x, 1.4, -1.5))
+		_add(MapBuilder.box(Vector3(0.3, 2.8, 3.6)), Visuals.painted(Color("e35d5b")), Vector3(x, 1.4, -1.5))
 	# ön tezgah
-	_add(MapBuilder.box(Vector3(6.0, 1.0, 0.6)), MapBuilder.mat(Color("fff1d6")), Vector3(0, 0.5, 0))
+	_add(MapBuilder.box(Vector3(6.0, 1.0, 0.6)), Visuals.painted(Color("fff1d6")), Vector3(0, 0.5, 0))
 	_add(MapBuilder.box(Vector3(6.1, 0.08, 0.7)), wood, Vector3(0, 1.02, 0))
 	for i in 11:
-		_add(MapBuilder.box(Vector3(0.54, 0.9, 0.04)), MapBuilder.mat(Color("5bb3ff") if i % 2 == 0 else Color("ffffff")), Vector3(-2.7 + i * 0.54, 0.5, 0.31))
+		_add(MapBuilder.box(Vector3(0.54, 0.9, 0.04)), Visuals.painted(Color("5bb3ff") if i % 2 == 0 else Color("ffffff")), Vector3(-2.7 + i * 0.54, 0.5, 0.31))
 	# iki su kanalı: ördekler bunun üstünde yüzer
 	for r in ROWS:
-		_add(MapBuilder.box(Vector3(6.0, r["y"] - 0.05, 0.7)), MapBuilder.mat(Color("2f5fa8")), Vector3(0, (r["y"] - 0.05) / 2.0, r["z"]))
+		_add(MapBuilder.box(Vector3(6.0, r["y"] - 0.05, 0.7)), Visuals.painted(Color("2f5fa8")), Vector3(0, (r["y"] - 0.05) / 2.0, r["z"]))
 		_add(MapBuilder.box(Vector3(6.0, 0.08, 0.6)), water, Vector3(0, r["y"] - 0.02, r["z"]))
 		# dalgalar
 		for i in 10:

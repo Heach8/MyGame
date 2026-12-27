@@ -32,7 +32,7 @@ func _spawn() -> void:
 	var n := Node3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sphere
-	var m := MapBuilder.mat(Color("ffcf33") if gold else Color(COLORS[_rng.randi() % COLORS.size()]), 0.25)
+	var m: StandardMaterial3D = Visuals.plastic(Color("ffcf33") if gold else Color(COLORS[_rng.randi() % COLORS.size()]), 0.2).duplicate()
 	if gold:
 		m.metallic = 0.5
 		m.emission_enabled = true
@@ -114,10 +114,10 @@ func _on_hit(b: Dictionary) -> void:
 
 
 func _build_stand() -> void:
-	var wood := MapBuilder.mat(Color("c98b52"))
-	var red := MapBuilder.mat(Color("e35d5b"))
-	var white := MapBuilder.mat(Color("ffffff"))
-	_add(MapBuilder.box(Vector3(3.4, 1.1, 1.0)), MapBuilder.mat(Color("fff1d6")), Vector3(0, 0.55, 0))
+	var wood := Visuals.wood(Color("c98b52"))
+	var red := Visuals.painted(Color("e35d5b"))
+	var white := Visuals.painted(Color("ffffff"))
+	_add(MapBuilder.box(Vector3(3.4, 1.1, 1.0)), Visuals.painted(Color("fff1d6")), Vector3(0, 0.55, 0))
 	_add(MapBuilder.box(Vector3(3.5, 0.1, 1.1)), wood, Vector3(0, 1.15, 0))
 	for i in 6:
 		_add(MapBuilder.box(Vector3(0.56, 1.0, 0.04)), red if i % 2 == 0 else white, Vector3(-1.4 + i * 0.56, 0.55, 0.52))
@@ -126,6 +126,6 @@ func _build_stand() -> void:
 	# süs balonları
 	for i in 4:
 		var x := -1.6 if i < 2 else 1.6
-		var bal := _add(MapBuilder.sphere(0.3, 14, 10), MapBuilder.mat(Color(COLORS[i * 2 % COLORS.size()]), 0.3), Vector3(x + (i % 2 - 0.5) * 0.5, 3.3 + (i % 2) * 0.35, -0.4), _roof)
+		var bal := _add(MapBuilder.sphere(0.3, 14, 10), Visuals.plastic(Color(COLORS[i * 2 % COLORS.size()]), 0.2), Vector3(x + (i % 2 - 0.5) * 0.5, 3.3 + (i % 2) * 0.35, -0.4), _roof)
 		bal.scale = Vector3(1, 1.18, 1)
 	_collider(Vector3(3.6, 2.6, 1.4), Vector3(0, 1.3, -0.1))

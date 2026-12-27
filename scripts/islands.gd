@@ -203,8 +203,7 @@ static func _build_bridge(parent: Node3D) -> void:
 			_quad(deck, Vector3(xa, ya, side), Vector3(xb, yb, side), Vector3(xb, yb - 0.45, side), Vector3(xa, ya - 0.45, side))
 	deck.generate_normals()
 	var deck_mesh := deck.commit()
-	var wood := MapBuilder.mat(Color("c98b52"))
-	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wood := Visuals.surface(Color("c98b52"), "tahta", 0.8, 0.8, 0.8)
 	var mi := MeshInstance3D.new()
 	mi.mesh = deck_mesh
 	mi.material_override = wood

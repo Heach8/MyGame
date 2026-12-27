@@ -10,6 +10,7 @@ signal finished(hits: int, earned: int)  # oyun bitince (ödül main.gd'de veril
 signal exited
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
 
 const COLORS := ["ff5c5c", "5bb3ff", "6ad08a", "b48cff", "ff8c42", "ff7aa8", "3fa7d6"]
@@ -310,12 +311,12 @@ func _sign(text: String, color: Color, pos: Vector3) -> Label3D:
 
 ## Çizgili tente ve iki direk (bütün standlarda aynı biçim).
 func _awning(width: float, c1: Color, c2: Color) -> void:
-	var wood := MapBuilder.mat(Color("c98b52"))
+	var wood := Visuals.wood(Color("c98b52"))
 	for x in [-width / 2.0, width / 2.0]:
 		_add(MapBuilder.box(Vector3(0.1, 2.6, 0.1)), wood, Vector3(x, 1.3, -0.4), _roof)
 	var n := int(width / 0.5) + 1
 	for i in n:
-		var stripe := _add(MapBuilder.box(Vector3(0.5, 0.06, 1.6)), MapBuilder.mat(c1 if i % 2 == 0 else c2), Vector3(-width / 2.0 + 0.1 + i * 0.5, 2.7, 0.1), _roof)
+		var stripe := _add(MapBuilder.box(Vector3(0.5, 0.06, 1.6)), Visuals.painted(c1 if i % 2 == 0 else c2), Vector3(-width / 2.0 + 0.1 + i * 0.5, 2.7, 0.1), _roof)
 		stripe.rotation.x = 0.25
 
 

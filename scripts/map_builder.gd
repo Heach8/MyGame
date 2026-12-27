@@ -66,8 +66,8 @@ static func make(kind: String, x: float, z: float) -> Node3D:
 			_add(node, cyl(0.0, 0.98, 1.3, 16), pine, Vector3(0, 2.15, 0))
 			_add(node, cyl(0.0, 0.66, 1.1, 16), pine, Vector3(0, 2.8, 0))
 		"ev":
-			_add(node, box(Vector3(3.4, 2.2, 3.0)), mat(pick(WALL, x, z, 1)), Vector3(0, 1.1, 0))
-			var roof := _add(node, cyl(0.0, 2.75, 1.6, 4), mat(pick(ROOF, x, z, 2)), Vector3(0, 3.0, 0))
+			_add(node, box(Vector3(3.4, 2.2, 3.0)), Visuals.surface(pick(WALL, x, z, 1), "siva", 0.8, 0.6), Vector3(0, 1.1, 0))
+			var roof := _add(node, cyl(0.0, 2.75, 1.6, 4), Visuals.surface(pick(ROOF, x, z, 2), "kiremit", 0.9, 0.9), Vector3(0, 3.0, 0))
 			roof.rotation.y = PI / 4.0
 			_add(node, box(Vector3(0.75, 1.25, 0.1)), mat(TRUNK), Vector3(0, 0.62, 1.52))
 			_add(node, sphere(0.05, 8, 6), mat(Color("ffd23f")), Vector3(0.25, 0.62, 1.59))
@@ -93,7 +93,7 @@ static func make(kind: String, x: float, z: float) -> Node3D:
 			rock.scale = Vector3(1.0, 0.7, 1.15)
 			_add(node, sphere(0.35, 6, 4), mat(Color("9298a6")), Vector3(0.75, 0.18, 0.3))
 		"bank":
-			var wood := mat(Color("c98b52"))
+			var wood := Visuals.surface(Color("c98b52"), "tahta", 1.2, 0.8, 0.8)
 			var metal := mat(Color("34405e"))
 			_add(node, box(Vector3(1.7, 0.12, 0.55)), wood, Vector3(0, 0.5, 0))
 			_add(node, box(Vector3(1.7, 0.42, 0.08)), wood, Vector3(0, 0.85, -0.24))
