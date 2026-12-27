@@ -13,7 +13,7 @@ const Pets = preload("res://scripts/pets.gd")
 const Garden = preload("res://scripts/garden.gd")
 const HouseTypes = preload("res://scripts/house_types.gd")
 
-const EXPECTED_CHECKS := 174
+const EXPECTED_CHECKS := 180
 
 var failures := 0
 var checks := 0
@@ -704,3 +704,26 @@ func _test_style_shop() -> void:
 	var s := GameSave.sanitize({"dolap": ["tac", "tac", "hile", 5, "kar"]})
 	_check(s["dolap"] == ["tac", "kar"], "giyim: dolap kaydı temizlenir")
 	_check(AvatarData.OPTIONS["desen"].has("kar") and AvatarData.label_of("duz") == "Düz", "giyim: desenler listede")
+	_test_costumes()
+
+
+func _test_costumes() -> void:
+	const Costumes = preload("res://scripts/costumes.gd")
+	var ids: Array = AvatarData.OPTIONS["kostum"].filter(func(v): return v != "yok")
+	var all_paid := true
+	for id in ids:
+		all_paid = all_paid and not AvatarData.is_free(id) and AvatarData.STYLE_ITEMS[id]["tur"] == "kostum" and Costumes.DATA.has(id)
+	_check(ids.size() == 10 and all_paid and AvatarData.is_free("yok"), "kostüm: on kostüm de altınla, tanımlı")
+	var d := GameSave.defaults()
+	d["coins"] = 200
+	_check(GameSave.buy_style(d, "buyucu_yildiz") and d["coins"] == 80 and AvatarData.available("kostum", d["dolap"]) == ["yok", "buyucu_yildiz"], "kostüm: alınınca avatar ekranında seçilebilir")
+	_check(AvatarData.sanitize({"kostum": "astronot"})["kostum"] == "astronot" and AvatarData.sanitize({"kostum": "hile"})["kostum"] == "yok" and AvatarData.defaults()["kostum"] == "yok", "kostüm: kayıt temizlenir")
+	var av = load("res://scripts/avatar.gd").new()
+	root.add_child(av)
+	av.setup({"body": "#6ad08a", "ust": "kolsuz", "kostum": "buyucu_alev", "accessory": "gozluk"})
+	_check(av.top == "uzunkol" and av._costume_nodes.size() >= 4 and av._acc_root.visible, "kostüm: cüppe giyilir, gözlük şapkayla kalır")
+	av.apply_look({"body": "#6ad08a", "ust": "kolsuz", "kostum": "astronot", "accessory": "tac", "hair_style": "uzun"})
+	_check(not av._acc_root.visible and not av._meshes["sac_uzun"].visible and av._meshes["sac_kisa"].visible, "kostüm: kask aksesuarı gizler, uzun saç kısalır")
+	av.apply_look({"body": "#6ad08a", "ust": "kolsuz", "kostum": "yok", "accessory": "tac", "hair_style": "uzun"})
+	_check(av.top == "kolsuz" and av._costume_nodes.is_empty() and av._acc_root.visible and av._meshes["sac_uzun"].visible and av.body_mat.albedo_color == Color("#6ad08a"), "kostüm: çıkarınca eski giysi geri gelir")
+	av.queue_free()

@@ -86,6 +86,7 @@ func _process(_delta: float) -> bool:
 			_save("5_hayvan_dukkani.png")
 			_main.pet_panel._on_close()
 			_main._open_shop("giyim")
+			_main.style_panel._set_tab("accessory")
 			_main.style_panel._pick("tac")
 		390:
 			_save("6_giyim_aksesuar.png")

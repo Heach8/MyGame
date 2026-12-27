@@ -1,6 +1,6 @@
 extends Control
 ## Giyim ve Kuaför dükkânı: solda oyuncunun kendisi (denediği şeyle birlikte döner),
-## sağda aksesuar, saç modeli ve desen kartları. Karta dokununca denenir; "Satın al" ile
+## sağda kostüm, aksesuar, saç modeli ve desen kartları. Karta dokununca denenir; "Satın al" ile
 ## altınla alınır ve giyilir. Alınanlar avatar ekranında da seçilebilir.
 
 signal look_changed(look: Dictionary)
@@ -12,11 +12,11 @@ const AvatarScript = preload("res://scripts/avatar.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
 
-const TABS := [["accessory", "Aksesuar"], ["hair_style", "Saç modeli"], ["desen", "Desen"]]
+const TABS := [["kostum", "Kostüm"], ["accessory", "Aksesuar"], ["hair_style", "Saç modeli"], ["desen", "Desen"]]
 const CARD := Vector2(176, 116)
 
 var data: Dictionary
-var tab := "accessory"
+var tab := "kostum"
 var _look := {}  # denenen görünüm
 var _worn := {}  # gerçekten giyilen görünüm
 var _selected := ""
@@ -274,7 +274,11 @@ func _process(delta: float) -> void:
 	_pivot.rotation.y += delta * 0.5
 	_avatar.animate(0.0, delta, false)
 	var head: Vector3 = _avatar.head.global_position
-	if tab == "desen":
+	if tab == "kostum":
+		# kostüm baştan ayağa görünsün
+		_cam.position = Vector3(0, head.y * 0.62, 5.6)
+		_cam.look_at(Vector3(0, head.y * 0.5, 0), Vector3.UP)
+	elif tab == "desen":
 		_cam.position = Vector3(0, head.y - 0.55, 3.4)
 		_cam.look_at(Vector3(0, head.y - 0.7, 0), Vector3.UP)
 	else:

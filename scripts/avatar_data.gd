@@ -17,6 +17,7 @@ const OPTIONS := {
 	"ust": ["tisort", "uzunkol", "kolsuz"],
 	"alt": ["pantolon", "sort", "etek", "elbise"],
 	"desen": ["duz", "cizgili", "puantiye", "yildiz", "kalp", "kareli", "kar"],
+	"kostum": ["yok", "buyucu_alev", "buyucu_dalga", "buyucu_yaprak", "buyucu_yildiz", "pop_ceket", "grup_tisort", "super_kahraman", "sovalye", "balo_elbise", "astronot"],
 }
 
 ## Giyim ve Kuaför dükkânında altınla alınan seçenekler. Alınmadıkça avatar ekranında görünmez.
@@ -37,6 +38,18 @@ const STYLE_ITEMS := {
 	"kalp": {"ad": "Kalpli", "tur": "desen", "fiyat": 40},
 	"kareli": {"ad": "Kareli", "tur": "desen", "fiyat": 35},
 	"kar": {"ad": "Kar taneli", "tur": "desen", "fiyat": 45},
+	# Kostümler (scripts/costumes.gd): hepsi oyuna özgü tasarım, gerçek marka/grup yok.
+	# Büyücü okulunun dört kulesi: cüppe, kule armalı atkı, sivri şapka ve asa.
+	"buyucu_alev": {"ad": "Alev Kulesi", "tur": "kostum", "fiyat": 120},
+	"buyucu_dalga": {"ad": "Dalga Kulesi", "tur": "kostum", "fiyat": 120},
+	"buyucu_yaprak": {"ad": "Yaprak Kulesi", "tur": "kostum", "fiyat": 120},
+	"buyucu_yildiz": {"ad": "Yıldız Kulesi", "tur": "kostum", "fiyat": 120},
+	"pop_ceket": {"ad": "Pop yıldızı", "tur": "kostum", "fiyat": 110},
+	"grup_tisort": {"ad": "Parıltı tişörtü", "tur": "kostum", "fiyat": 70},
+	"super_kahraman": {"ad": "Kahraman", "tur": "kostum", "fiyat": 120},
+	"sovalye": {"ad": "Şövalye", "tur": "kostum", "fiyat": 130},
+	"balo_elbise": {"ad": "Balo elbisesi", "tur": "kostum", "fiyat": 130},
+	"astronot": {"ad": "Astronot", "tur": "kostum", "fiyat": 150},
 }
 
 ## Bu alanlarda listedeki renklerin yanında paletten seçilen her renk de geçerlidir.
@@ -78,6 +91,7 @@ static func defaults() -> Dictionary:
 		"ust": "tisort",
 		"alt": "pantolon",
 		"desen": "duz",
+		"kostum": "yok",
 	}
 
 
