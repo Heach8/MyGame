@@ -6,6 +6,7 @@ extends Node3D
 
 const Catalog = preload("res://scripts/catalog.gd")
 const GameSave = preload("res://scripts/game_save.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 const MapBuilder = preload("res://scripts/map_builder.gd")
 const Plots = preload("res://scripts/plots.gd")
 const Garden = preload("res://scripts/garden.gd")
@@ -294,7 +295,7 @@ func _build_plot() -> void:
 	var r: Rect2 = GameSave.GARDEN_RECT
 	var grass := MeshInstance3D.new()
 	grass.mesh = MapBuilder.box(Vector3(r.size.x + 1.0, 0.04, r.size.y + 1.0))
-	grass.material_override = MapBuilder.mat(Color("7dd47c"), 0.95)
+	grass.material_override = Visuals.grass_material(Color("6cc265"))
 	grass.position = Vector3(r.get_center().x, 0.02, r.get_center().y)
 	grass.add_to_group("cimen")
 	plot.add_child(grass)

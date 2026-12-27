@@ -5,6 +5,7 @@ extends Node3D
 
 const Seasons = preload("res://scripts/seasons.gd")
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 
 const TREE_POS := Vector3(0, 0, -13)
 const TREE_FRONT := Vector3(0, 0, -9.6)  # süslemek için durulan yer
@@ -65,11 +66,8 @@ func _ready() -> void:
 func cover(map_root: Node3D) -> void:
 	for n in get_tree().get_nodes_in_group("cimen"):
 		var mi := n as MeshInstance3D
-		if mi != null and mi.material_override is StandardMaterial3D:
-			var m: StandardMaterial3D = mi.material_override.duplicate()
-			m.albedo_color = m.albedo_color.lerp(SNOW, 0.82)
-			m.roughness = 0.9
-			mi.material_override = m
+		if mi != null:
+			Visuals.set_snow(mi, 0.82)
 	var snow := MapBuilder.mat(SNOW, 0.9)
 	for n in map_root.get_children():
 		var kind := str(n.name).get_slice("_", 0)
@@ -495,14 +493,15 @@ func _set_night(on: bool) -> void:
 			sky_mat.sky_horizon_color = Color("e2edf5")
 			sky_mat.ground_horizon_color = Color("eaf2f8")
 			sky_mat.ground_bottom_color = Color("dfe8ef")
-		env.ambient_light_energy = 0.5
+		env.ambient_light_energy = 0.6
 		env.ambient_light_color = Color("e8eeff")
-		env.ambient_light_sky_contribution = 0.4
-		env.fog_light_color = Color("d4e2ee")
-		env.fog_density = 0.0035
-		env.tonemap_exposure = 0.88
+		env.ambient_light_sky_contribution = 0.5
+		env.fog_light_color = Color("cfdeeb")
+		env.fog_density = 0.003
+		# kar çok parlak: pozlamayı biraz kıs ki beyazlar yanmasın
+		env.tonemap_exposure = 0.92
 		if sun != null:
-			sun.light_energy = 1.15
+			sun.light_energy = 1.35
 			sun.light_color = Color("fff3e2")
 
 

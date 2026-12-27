@@ -2,6 +2,8 @@ extends RefCounted
 ## Harita dosyasını (JSON) okuyup adadaki nesneleri kurar.
 ## Harita biçimi web prototipiyle aynıdır: {"nesneler": [{"t": "ev", "x": 0, "z": 0, "rot": 0}, ...]}
 
+const Visuals = preload("res://scripts/visuals.gd")
+
 ## Her nesne türü: Türkçe adı ve çarpışma yarıçapı (metre).
 const KINDS := {
 	"agac": {"ad": "Ağaç", "r": 0.8},
@@ -50,18 +52,19 @@ static func make(kind: String, x: float, z: float) -> Node3D:
 	node.position = Vector3(x, 0, z)
 	match kind:
 		"agac":
-			_add(node, cyl(0.16, 0.25, 1.5, 10), mat(TRUNK), Vector3(0, 0.75, 0))
-			var leaf := mat(pick(LEAF, x, z, 0))
-			_add(node, sphere(1.05, 12, 8), leaf, Vector3(0, 2.2, 0))
-			_add(node, sphere(0.78, 12, 8), leaf, Vector3(0.55, 1.85, 0.25))
-			_add(node, sphere(0.72, 12, 8), leaf, Vector3(-0.45, 1.95, -0.3))
-			_add(node, sphere(0.66, 12, 8), leaf, Vector3(0, 2.9, 0))
+			_add(node, cyl(0.16, 0.25, 1.5, 10), Visuals.bark_material(TRUNK), Vector3(0, 0.75, 0))
+			var leaf := Visuals.leaf_material(pick(LEAF, x, z, 0).darkened(0.12), 0.13, 1.1, 3.6)
+			_add(node, sphere(1.05, 22, 14), leaf, Vector3(0, 2.2, 0))
+			_add(node, sphere(0.78, 18, 12), leaf, Vector3(0.55, 1.85, 0.25))
+			_add(node, sphere(0.72, 18, 12), leaf, Vector3(-0.45, 1.95, -0.3))
+			_add(node, sphere(0.66, 18, 12), leaf, Vector3(0, 2.9, 0))
+			node.rotation.y = hash01(x, z, 7) * TAU
 		"cam":
-			_add(node, cyl(0.14, 0.2, 1.0, 8), mat(TRUNK), Vector3(0, 0.5, 0))
-			var pine := mat(Color("2f8f5b"))
-			_add(node, cyl(0.0, 1.25, 1.5, 8), pine, Vector3(0, 1.4, 0))
-			_add(node, cyl(0.0, 0.98, 1.3, 8), pine, Vector3(0, 2.15, 0))
-			_add(node, cyl(0.0, 0.66, 1.1, 8), pine, Vector3(0, 2.8, 0))
+			_add(node, cyl(0.14, 0.2, 1.0, 8), Visuals.bark_material(TRUNK), Vector3(0, 0.5, 0))
+			var pine := Visuals.leaf_material(Color("2a7a4e"), 0.07, 0.6, 3.4)
+			_add(node, cyl(0.0, 1.25, 1.5, 16), pine, Vector3(0, 1.4, 0))
+			_add(node, cyl(0.0, 0.98, 1.3, 16), pine, Vector3(0, 2.15, 0))
+			_add(node, cyl(0.0, 0.66, 1.1, 16), pine, Vector3(0, 2.8, 0))
 		"ev":
 			_add(node, box(Vector3(3.4, 2.2, 3.0)), mat(pick(WALL, x, z, 1)), Vector3(0, 1.1, 0))
 			var roof := _add(node, cyl(0.0, 2.75, 1.6, 4), mat(pick(ROOF, x, z, 2)), Vector3(0, 3.0, 0))
