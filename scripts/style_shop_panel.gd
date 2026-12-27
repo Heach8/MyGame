@@ -2,6 +2,8 @@ extends Control
 ## Giyim ve Kuaför dükkânı: solda oyuncunun kendisi (denediği şeyle birlikte döner),
 ## sağda kostüm, aksesuar, saç modeli ve desen kartları. Karta dokununca denenir; "Satın al" ile
 ## altınla alınır ve giyilir. Alınanlar avatar ekranında da seçilebilir.
+## Aynı ekran Büyücü Dükkânı'nda da açılır (mode "buyucu"): orada yalnız büyücü cüppeleri satılır,
+## Giyim ve Kuaför'de de büyücü cüppeleri dışındaki her şey.
 
 signal look_changed(look: Dictionary)
 signal bought(id: String)
@@ -9,6 +11,7 @@ signal closed
 
 const AvatarData = preload("res://scripts/avatar_data.gd")
 const AvatarScript = preload("res://scripts/avatar.gd")
+const Costumes = preload("res://scripts/costumes.gd")
 const GameSave = preload("res://scripts/game_save.gd")
 const UiKit = preload("res://scripts/ui_kit.gd")
 
@@ -17,6 +20,7 @@ const CARD := Vector2(176, 116)
 
 var data: Dictionary
 var tab := "kostum"
+var mode := "giyim"  # "giyim" (Giyim ve Kuaför) ya da "buyucu" (Büyücü Dükkânı)
 var _look := {}  # denenen görünüm
 var _worn := {}  # gerçekten giyilen görünüm
 var _selected := ""
@@ -31,6 +35,9 @@ var _info: Label
 var _action: Button
 var _tab_buttons := {}
 var _cards := {}
+var _title: Label
+var _dim: ColorRect
+var _floor_disc: MeshInstance3D
 
 
 func _ready() -> void:
@@ -41,6 +48,7 @@ func _ready() -> void:
 	dim.color = Color("ffe9f1")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
+	_dim = dim
 
 	# solda karakter
 	var holder := SubViewportContainer.new()
@@ -74,6 +82,7 @@ func _ready() -> void:
 	floor_disc.material_override = _plain_mat(Color("ffb3cf"))
 	floor_disc.position.y = -0.03
 	_vp.add_child(floor_disc)
+	_floor_disc = floor_disc
 	_pivot = Node3D.new()
 	_vp.add_child(_pivot)
 	_cam = Camera3D.new()
@@ -99,6 +108,7 @@ func _ready() -> void:
 	var title := UiKit.label("Giyim ve Kuaför", 30)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
+	_title = title
 	var chip := PanelContainer.new()
 	chip.add_theme_stylebox_override("panel", UiKit.chip_style(UiKit.SOFT))
 	var coin_row := UiKit.coin_row(0, 26)
@@ -147,7 +157,19 @@ static func _plain_mat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-func open(look: Dictionary) -> void:
+## Dükkânı açar. m: "giyim" ya da "buyucu"; first_tab boş değilse o sekme açılır.
+func open(look: Dictionary, m: String = "giyim", first_tab: String = "") -> void:
+	mode = m
+	var wizard := mode == "buyucu"
+	_title.text = "Büyücü Dükkânı" if wizard else "Giyim ve Kuaför"
+	_dim.color = Color("2c2347") if wizard else Color("ffe9f1")
+	_floor_disc.material_override = _plain_mat(Color("8e5cd9") if wizard else Color("ffb3cf"))
+	for k in _tab_buttons:
+		_tab_buttons[k].visible = not wizard or k == "kostum"
+	if wizard:
+		tab = "kostum"
+	elif not first_tab.is_empty():
+		tab = first_tab
 	_worn = AvatarData.sanitize(look)
 	_look = _worn.duplicate()
 	if _avatar == null:
@@ -169,11 +191,30 @@ func _set_tab(t: String) -> void:
 	for c in _grid.get_children():
 		c.queue_free()
 	_cards.clear()
-	for value in AvatarData.OPTIONS[tab]:
+	for value in options():
 		_grid.add_child(_make_card(str(value)))
 	_selected = str(_look.get(tab, ""))
 	_fit_columns()
 	_refresh()
+
+
+## Bu dükkânın bu sekmesinde satılanlar: büyücü cüppeleri yalnız Büyücü Dükkânı'nda.
+func options() -> Array:
+	var out := []
+	for value in AvatarData.OPTIONS[tab]:
+		var v := str(value)
+		if tab == "kostum" and v != "yok":
+			var wizard_item := str(Costumes.info(v).get("tema", "")) == "buyucu"
+			if wizard_item != (mode == "buyucu"):
+				continue
+		out.append(v)
+	return out
+
+
+## Bir şeyi seçili getirir (dükkânda rafın önünde "Dene" denince).
+func focus(value: String) -> void:
+	if options().has(value):
+		_pick(value)
 
 
 func _make_card(value: String) -> Control:

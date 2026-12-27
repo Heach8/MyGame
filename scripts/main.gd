@@ -31,6 +31,7 @@ const PetPanelScript = preload("res://scripts/pet_panel.gd")
 const StylePanelScript = preload("res://scripts/style_shop_panel.gd")
 const Garden = preload("res://scripts/garden.gd")
 const GardenPanelScript = preload("res://scripts/garden_panel.gd")
+const MallScript = preload("res://scripts/mall.gd")
 
 const START_MAP := "res://data/maps/baslangic.json"
 
@@ -69,6 +70,8 @@ var pet_panel  # pet_panel.gd
 var style_panel  # style_shop_panel.gd
 var garden_panel  # garden_panel.gd
 var _field := []  # tohum ekilecek tarla: [arsa, sıra]
+var mall  # mall.gd: Çarşı Adası ve dükkânların içi
+var in_shop := ""  # oyuncu hangi dükkânın içinde ("" = dışarıda)
 
 
 func _ready() -> void:
@@ -83,7 +86,6 @@ func _ready() -> void:
 	_clear_map(map_root)
 	_decorate(map_root)
 	save_data = GameSave.load_data()
-	_build_shops(map_root)
 
 	player = PlayerScript.new()
 	player.name = "Oyuncu"
@@ -124,6 +126,9 @@ func _ready() -> void:
 		lunapark.games[id].finished.connect(_on_game_finished.bind(id))
 		lunapark.games[id].exited.connect(_on_game_exited)
 	lunapark.ride_finished.connect(_on_ride_finished)
+
+	mall = MallScript.new()
+	add_child(mall)
 
 	if Seasons.is_winter(Seasons.now()) or OS.has_feature("kis"):
 		start_winter(map_root)
@@ -383,6 +388,42 @@ func _build_ground() -> void:
 	label.position = Vector3(x1 - 3.08, 2.4, 3.6)
 	label.rotation.y = -PI / 2.0
 	add_child(label)
+	# meydandan Çarşı Adası köprüsüne giden yol ve tabelası
+	var head: Vector2 = Islands.bridges()[1]["a"]
+	var dir := head.normalized()
+	var from := dir * 9.0
+	var to := head + dir * 0.5
+	var mid := (from + to) / 2.0
+	var road2 := MeshInstance3D.new()
+	road2.mesh = MapBuilder.box(Vector3(3.2, 0.04, from.distance_to(to)))
+	road2.material_override = stone
+	road2.position = Vector3(mid.x, 0.021, mid.y)
+	road2.rotation.y = atan2(dir.x, dir.y)
+	add_child(road2)
+	var side := Vector2(dir.y, -dir.x)
+	var sp := head - dir * 3.0 + side * 3.2
+	var post2 := MeshInstance3D.new()
+	post2.mesh = MapBuilder.box(Vector3(0.18, 2.6, 0.18))
+	post2.material_override = MapBuilder.mat(Color("8a5a3b"))
+	post2.position = Vector3(sp.x, 1.3, sp.y)
+	add_child(post2)
+	var board2 := MeshInstance3D.new()
+	board2.mesh = MapBuilder.box(Vector3(2.6, 0.8, 0.12))
+	board2.material_override = MapBuilder.mat(Color("ff7aa8"))
+	board2.position = Vector3(sp.x, 2.4, sp.y)
+	board2.rotation.y = atan2(dir.x, dir.y) + PI / 2.0
+	add_child(board2)
+	var label2 := Label3D.new()
+	label2.text = "Çarşı >"
+	label2.font_size = 72
+	label2.outline_size = 10
+	label2.modulate = Color("1f2a44")
+	label2.outline_modulate = Color("ffffff")
+	label2.pixel_size = 0.0055
+	label2.double_sided = true
+	label2.position = Vector3(sp.x, 2.4, sp.y) - Vector3(dir.x, 0, dir.y) * 0.0 + Vector3(side.x, 0, side.y) * -0.08
+	label2.rotation.y = atan2(dir.x, dir.y) - PI / 2.0
+	add_child(label2)
 
 
 ## Harita dosyasındaki nesnelerden arsaların, köprü yolunun ve kıyının üstüne düşenleri kaldırır.
@@ -398,9 +439,11 @@ func _decor_blocked(p: Vector2) -> bool:
 	for pl in Plots.all():
 		if Plots.contains(pl, p, 1.5):
 			return true
-	for id in Catalog.SHOPS:
-		if p.distance_to(Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"])) < 6.0:
-			return true
+	# Çarşı köprüsüne giden yol
+	var head: Vector2 = Islands.bridges()[1]["a"]
+	var along := p.dot(head.normalized())
+	if along > 6.0 and absf(p.dot(Vector2(head.y, -head.x).normalized())) < 3.8:
+		return true
 	if p.distance_to(Vector2(WinterScript.TREE_POS.x, WinterScript.TREE_POS.z)) < 4.0:
 		return true
 	for sp in WinterScript.SNOWMAN_SPOTS:
@@ -490,17 +533,6 @@ func _chip_style(bg: Color) -> StyleBoxFlat:
 
 # ---------- mağazalar, altınlar, ev ----------
 
-func _build_shops(map_root: Node3D) -> void:
-	for id in Catalog.SHOPS:
-		var s: Dictionary = Catalog.SHOPS[id]
-		var b := Catalog.make_shop_building(id)
-		var pos := Vector3(s["x"], 0, s["z"])
-		var dir := (-pos).normalized()
-		b.position = pos
-		b.rotation.y = atan2(dir.x, dir.z)
-		map_root.add_child(b)
-
-
 ## Altınların çıkmayacağı yerler: binalar, ağaçlar, arsa.
 func _coin_blocked(map_root: Node3D) -> Array:
 	var out := []
@@ -508,8 +540,7 @@ func _coin_blocked(map_root: Node3D) -> Array:
 		var kind := str(n.name).get_slice("_", 0)
 		if MapBuilder.KINDS.has(kind) and float(MapBuilder.KINDS[kind]["r"]) > 0.0:
 			out.append([Vector2(n.position.x, n.position.z), float(MapBuilder.KINDS[kind]["r"]) + 0.8])
-	for id in Catalog.SHOPS:
-		out.append([Vector2(Catalog.SHOPS[id]["x"], Catalog.SHOPS[id]["z"]), 4.6])
+	out.append_array(mall.blocked_areas())
 	for p in Plots.all():
 		out.append([Vector2(p["pos"].x, p["pos"].z), Plots.HALF * 1.45])
 	out.append_array(lunapark.blocked_areas())
@@ -577,6 +608,8 @@ func _process(_delta: float) -> void:
 
 ## Oyuncunun durduğu yere göre ekranda çıkan düğmeler: [yazı, işlev, renk]
 func _context_actions() -> Array:
+	if not in_shop.is_empty():
+		return _shop_actions()
 	if inside:
 		var acts := []
 		if floor_area == "ic":
@@ -613,8 +646,7 @@ func _context_actions() -> Array:
 					return [[spot[3], _open_tasks, Color("b48cff")]]
 	for id in Catalog.SHOPS:
 		if Vector2(p.x, p.z).distance_to(_flat(Catalog.shop_door(id))) < 3.2:
-			var enter := {"giyim": "Dükkâna gir", "hayvan": "İçeri gir", "pazar": "Pazara gir"}
-			return [[enter.get(Catalog.SHOPS[id]["tur"], "Mağazaya gir"), _open_shop.bind(id), UiKit.SUN]]
+			return [["Gir: " + str(Catalog.SHOPS[id]["ad"]), _enter_shop.bind(id), UiKit.SUN]]
 	for pid in houses:
 		var hn = houses[pid]
 		if hn.is_built() and Vector2(p.x, p.z).distance_to(_flat(hn.door_outside())) < 2.4:
@@ -642,19 +674,78 @@ func _flat(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 
 
-func _open_shop(id: String) -> void:
+## Dükkânın satış ekranını açar. focus: raftaki ürün (eşya, kostüm, giyim sekmesi ya da hayvan türü).
+func _open_shop(id: String, focus: String = "") -> void:
 	_event("magaza")
 	_set_play(false)
 	match str(Catalog.SHOPS[id]["tur"]):
-		"giyim":
-			style_panel.open(player.look)
+		"giyim", "buyucu":
+			var wizard := str(Catalog.SHOPS[id]["tur"]) == "buyucu"
+			var first_tab := ""
+			if AvatarData.OPTIONS.has(focus):
+				first_tab = focus
+			elif not focus.is_empty():
+				first_tab = "kostum"
+			style_panel.open(player.look, "buyucu" if wizard else "giyim", first_tab)
+			if not focus.is_empty() and not AvatarData.OPTIONS.has(focus):
+				style_panel.focus(focus)
 		"hayvan":
 			pet_panel.has_home = GameSave.any_built(save_data)
 			pet_panel.open()
+			if Pets.KINDS.has(focus):
+				pet_panel._set_kind(focus)
 		"pazar":
 			garden_panel.open("pazar")
 		_:
 			shop_panel.open(id)
+			if Catalog.ITEMS.has(focus):
+				shop_panel._select(focus)
+
+
+## Dükkânın içine girer: iç mekân adalardan uzakta ayrı bir odadır.
+func _enter_shop(id: String) -> void:
+	in_shop = id
+	_event("dukkana_gir")
+	player.limit_rect = MallScript.floor_limit(id)
+	player.teleport(MallScript.door_inside(id), PI)
+	rig.snap(0.0, 10.0, 0.75)
+	_action_key = "-"
+
+
+func _exit_shop() -> void:
+	var id := in_shop
+	in_shop = ""
+	player.limit_rect = Rect2()
+	var yaw := Catalog.shop_yaw(id)
+	player.teleport(Catalog.shop_door(id) + Vector3(0, 0.3, 0), yaw)
+	rig.snap(yaw, 11.0, 0.42)
+	_action_key = "-"
+
+
+## Dükkânın içindeki düğmeler: yanındaki rafın ürünü, her zaman "Dışarı çık".
+func _shop_actions() -> Array:
+	var p := _flat(player.global_position)
+	var acts := []
+	var best_d := MallScript.SPOT_R
+	var best := []
+	for spot in mall.spots(in_shop):
+		var d := p.distance_to(_flat(spot[0]))
+		if d < best_d and spot[1] != "cik":
+			best_d = d
+			best = spot
+	if not best.is_empty():
+		var kind: String = best[1]
+		var value: String = best[2]
+		var col: Color = UiKit.SUN
+		match kind:
+			"mama":
+				value = ""
+			"kasa":
+				value = ""
+				col = Color("b48cff")
+		acts.append([best[3], _open_shop.bind(in_shop, value), col])
+	acts.append(["Dışarı çık", _exit_shop, UiKit.SOFT])
+	return acts
 
 
 func _on_panel_closed() -> void:
@@ -855,10 +946,21 @@ func _on_plot_bought(pid: String) -> void:
 
 ## Oyuncuyu arsanın önüne (adanın ortası tarafına) ışınlar.
 func _go_to_plot(pid: String) -> void:
-	if inside:
+	if inside or not in_shop.is_empty():
 		inside = false
+		in_shop = ""
 		floor_area = "ic"
 		player.limit_rect = Rect2()
+	if pid == "carsi":
+		var br: Dictionary = Islands.bridges()[1]
+		var head: Vector2 = br["b"]
+		var dir: Vector2 = (Islands.avm_center() - head).normalized()
+		var at := head + dir * 6.0
+		var yaw := atan2(dir.x, dir.y)
+		player.teleport(Vector3(at.x, 0.3, at.y), yaw)
+		rig.snap(yaw + PI, 12.0, 0.45)
+		_set_play(true)
+		return
 	if pid == "lunapark":
 		var gate: Vector3 = lunapark.to_global(Vector3(lunapark.gate_x - 3.0, 0.3, 0))
 		player.teleport(gate, PI / 2.0)

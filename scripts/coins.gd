@@ -51,11 +51,12 @@ func _ready() -> void:
 
 func _place(n: Node3D) -> void:
 	for attempt in 30:
-		# dörtte üçü ana adada, biri lunaparkta
-		var luna := _rng.randf() < 0.25
-		var c := Islands.luna_center() if luna else Islands.MAIN_CENTER
+		# çoğu ana adada, birazı lunaparkta ve Çarşı Adası'nda
+		var roll := _rng.randf()
+		var k := "luna" if roll < 0.22 else ("avm" if roll < 0.38 else "ana")
+		var c := Islands.center_of(k)
 		var a := _rng.randf() * TAU
-		var edge: float = (Islands.luna_radius(a) if luna else Islands.main_radius(a)) - 4.0
+		var edge: float = Islands.radius_of(k, a) - 4.0
 		var d := sqrt(_rng.randf()) * edge
 		var p := c + Vector2(sin(a), cos(a)) * d
 		var ok := true

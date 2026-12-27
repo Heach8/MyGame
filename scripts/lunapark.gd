@@ -75,6 +75,11 @@ func _ready() -> void:
 	add_child(_ride_cam)
 
 
+## Çarşı Adası köprüsünün lunapark tarafındaki başı (lunaparkın yerel x/z'si).
+static func carsi_bridge_local() -> Vector2:
+	return Islands.bridges()[2]["a"] - Islands.luna_center()
+
+
 ## Oyuncunun düğme göreceği yerler: [dünya konumu, tür, kimlik, düğme yazısı]
 func spots() -> Array:
 	var out := []
@@ -236,6 +241,11 @@ func _build_paths() -> void:
 		var length := flat.length()
 		var p := _add(MapBuilder.box(Vector3(3.0, 0.045, length)), stone, Vector3(target.x / 2.0, 0.022, target.z / 2.0))
 		p.rotation.y = atan2(flat.x, flat.y)
+	# meydandan Çarşı Adası köprüsüne giden yol
+	var head := carsi_bridge_local()
+	var hl := head.length()
+	var hp := _add(MapBuilder.box(Vector3(3.4, 0.045, hl - 7.0)), stone, Vector3(head.x, 0, head.y).normalized() * (7.0 + (hl - 7.0) / 2.0) + Vector3(0, 0.022, 0))
+	hp.rotation.y = atan2(head.x, head.y)
 	var fountain := MapBuilder.make("havuz", 0, 0)
 	add_child(fountain)
 
@@ -491,6 +501,9 @@ func _build_decor() -> void:
 		var a := TAU * i / 40.0
 		if absf(wrapf(a - PI * 1.5, -PI, PI)) < 0.35 or absf(wrapf(a, -PI, PI)) < 0.42:
 			continue  # kapı ve çarpışan araba pisti
+		var hd := carsi_bridge_local()
+		if absf(wrapf(a - atan2(hd.x, hd.y), -PI, PI)) < 0.3:
+			continue  # Çarşı Adası köprüsü
 		var r := Islands.luna_radius(a) - 4.0 - fmod(i * 1.7, 2.5)
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
 		var kind := "agac" if i % 3 != 0 else "cam"

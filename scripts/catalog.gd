@@ -3,6 +3,7 @@ extends RefCounted
 ## "yer": "ic" evin içine, "dis" bahçeye konur. "r": çarpışma yarıçapı (0 = içinden geçilir).
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
+const Islands = preload("res://scripts/islands.gd")
 
 const ITEMS := {
 	# --- Mobilya Mağazası (evin içi) ---
@@ -67,15 +68,22 @@ static func valid_key(key: String) -> bool:
 	return not key.contains("@") or colors_of(key).has(key.get_slice("@", 1))
 
 
-## Adadaki mağazalar: nerede durdukları ve ne sattıkları. "tur" eşya mağazası değilse
-## (giyim, hayvan, pazar) kendi ekranı açılır.
+## Çarşı Adası'ndaki dükkânlar: ne sattıkları ve meydanın çevresinde nerede durdukları.
+## "aci": Çarşı Adası'nın merkezinden bakınca yönü (derece, 0 = güney, 90 = doğu); ön yüzleri
+## meydana bakar. "tur" eşya mağazası değilse (giyim, büyücü, hayvan, pazar) kendi ekranı açılır.
+## Köprüler 316 (ana ada) ve 20 (lunapark) derecede, aralarında dükkân yok.
 const SHOPS := {
-	"mobilya": {"ad": "Mobilya Mağazası", "yer": "ic", "tur": "esya", "x": -19.0, "z": -3.0, "duvar": "#f4e1ff", "tente": "#8c6bd1"},
-	"bahce": {"ad": "Bahçe Mağazası", "yer": "dis", "tur": "esya", "x": 19.0, "z": 3.0, "duvar": "#e6ffde", "tente": "#3f9a4e"},
-	"giyim": {"ad": "Giyim ve Kuaför", "yer": "", "tur": "giyim", "x": -14.0, "z": -22.0, "duvar": "#ffe3ec", "tente": "#ff5fa2"},
-	"hayvan": {"ad": "Hayvan Dostları", "yer": "", "tur": "hayvan", "x": 14.0, "z": -22.0, "duvar": "#fff1d6", "tente": "#f29e4c"},
-	"pazar": {"ad": "Manav Pazarı", "yer": "", "tur": "pazar", "x": 25.0, "z": -9.0, "duvar": "#fff9c4", "tente": "#e35d5b"},
+	"mobilya": {"ad": "Mobilya Mağazası", "yer": "ic", "tur": "esya", "aci": 58.0, "duvar": "#f4e1ff", "tente": "#8c6bd1"},
+	"bahce": {"ad": "Bahçe Mağazası", "yer": "dis", "tur": "esya", "aci": 102.0, "duvar": "#e6ffde", "tente": "#3f9a4e"},
+	"pazar": {"ad": "Manav Pazarı", "yer": "", "tur": "pazar", "aci": 146.0, "duvar": "#fff9c4", "tente": "#e35d5b"},
+	"hayvan": {"ad": "Hayvan Dostları", "yer": "", "tur": "hayvan", "aci": 190.0, "duvar": "#fff1d6", "tente": "#f29e4c"},
+	"giyim": {"ad": "Giyim ve Kuaför", "yer": "", "tur": "giyim", "aci": 234.0, "duvar": "#ffe3ec", "tente": "#ff5fa2"},
+	"buyucu": {"ad": "Büyücü Dükkânı", "yer": "", "tur": "buyucu", "aci": 278.0, "duvar": "#ece3ff", "tente": "#5b3fa8"},
 }
+
+## Dükkân binalarının merkezi Çarşı meydanının ortasından bu kadar uzakta; binalar bu kadar büyütülür.
+const SHOP_RING := 21.0
+const SHOP_SCALE := 1.3
 
 ## Adadaki ilk haritadan gelen ve MapBuilder'ın zaten çizebildiği türler.
 const MAP_KINDS := ["cicek", "kaya", "lamba", "bank", "cam", "agac", "havuz"]
@@ -93,12 +101,22 @@ static func shop_items(shop: String) -> Array:
 	return out
 
 
-## Mağazanın kapısının önü (dünya konumu) ve kapının baktığı yön.
+## Dükkân binasının ortası (dünya konumu).
+static func shop_pos(shop: String) -> Vector3:
+	var a := deg_to_rad(float(SHOPS[shop]["aci"]))
+	var c := Islands.avm_center()
+	return Vector3(c.x + sin(a) * SHOP_RING, 0, c.y + cos(a) * SHOP_RING)
+
+
+## Binanın döndürülmesi: ön yüzü (yerel +z) meydanın ortasına bakar.
+static func shop_yaw(shop: String) -> float:
+	return deg_to_rad(float(SHOPS[shop]["aci"])) + PI
+
+
+## Mağazanın kapısının önü (dünya konumu).
 static func shop_door(shop: String) -> Vector3:
-	var s: Dictionary = SHOPS[shop]
-	var pos := Vector3(s["x"], 0, s["z"])
-	var dir := (-pos).normalized()
-	return pos + dir * 3.4
+	var y := shop_yaw(shop)
+	return shop_pos(shop) + Vector3(sin(y), 0, cos(y)) * (2.5 * SHOP_SCALE + 1.3)
 
 
 static var _feet := {}
@@ -456,6 +474,8 @@ static func make_shop_building(shop: String) -> Node3D:
 				_mannequin(node, Vector3(-2.0 + k * 4.0, 0.8, 2.15), ["ff7aa8", "5bb3ff"][k])
 		"pazar":
 			_market_stall(node)
+		"buyucu":
+			_wizard_window(node)
 	# tabela
 	var sign_bg := _add(node, MapBuilder.box(Vector3(4.6, 0.75, 0.12)), _m("fffaf0"), Vector3(0, 3.0, 2.62))
 	sign_bg.position.y = 3.15
@@ -490,6 +510,31 @@ static func _mannequin(parent: Node3D, pos: Vector3, dress: String) -> void:
 	_add(n, MapBuilder.cyl(0.1, 0.12, 0.26, 16), _m(dress), Vector3(0, 0.84, 0))
 	_add(n, MapBuilder.sphere(0.09, 12, 8), _m("f1e8d6"), Vector3(0, 1.08, 0))
 	_add(n, MapBuilder.cyl(0.13, 0.13, 0.03, 14), _m("ffcf33", 0.3), Vector3(0, 1.17, 0))
+
+
+## Büyücü dükkânının vitrini: sivri şapkalı manken, kazan ve parıltılar, kapının üstünde yıldızlar.
+static func _wizard_window(parent: Node3D) -> void:
+	var towers := ["ff7a2f", "22b2c9", "43a85a", "8e5cd9"]
+	for k in 2:
+		var x := -2.0 + k * 4.0
+		_mannequin(parent, Vector3(x - 0.3, 0.8, 2.15), "262335")
+		var hat := _add(parent, MapBuilder.cyl(0.0, 0.16, 0.42, 14), _m("262335"), Vector3(x - 0.3, 2.18, 2.15))
+		hat.rotation.z = 0.15
+		_add(parent, MapBuilder.cyl(0.07, 0.07, 0.5, 8), _m(towers[k * 2]), Vector3(x - 0.3, 1.7, 2.15))
+		var pot := _add(parent, MapBuilder.sphere(0.2, 12, 8), _m("34405e", 0.4), Vector3(x + 0.35, 1.0, 2.2))
+		pot.scale = Vector3(1, 0.8, 1)
+		var brew := MapBuilder.mat(Color("8dff9a"), 0.3)
+		brew.emission_enabled = true
+		brew.emission = Color("4fe36a")
+		brew.emission_energy_multiplier = 1.2
+		_add(parent, MapBuilder.cyl(0.15, 0.15, 0.03, 12), brew, Vector3(x + 0.35, 1.13, 2.2))
+	var star := MapBuilder.mat(Color("ffe27a"), 0.3)
+	star.emission_enabled = true
+	star.emission = Color("ffd23f")
+	star.emission_energy_multiplier = 1.0
+	for i in 7:
+		var st := _add(parent, MapBuilder.sphere(0.09, 8, 6), star, Vector3(-1.6 + i * 0.53, 2.45 + 0.12 * sin(i * 1.7), 2.6))
+		st.scale = Vector3(1, 1, 0.4)
 
 
 ## Pazarın önündeki meyve sebze kasaları.

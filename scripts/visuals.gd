@@ -229,6 +229,8 @@ uniform vec2 center_a = vec2(0.0, 0.0);
 uniform vec2 center_b = vec2(120.0, 0.0);
 uniform float radius_a = 40.0;
 uniform float radius_b = 30.0;
+uniform vec2 center_c = vec2(0.0, -400.0);
+uniform float radius_c = 30.0;
 
 varying vec3 wpos;
 
@@ -247,7 +249,8 @@ void fragment() {
 	// adalara yakın sular daha açık ve turkuaz
 	float da = length(uv - center_a) - radius_a;
 	float db = length(uv - center_b) - radius_b;
-	float near = 1.0 - smoothstep(2.0, 26.0, min(da, db));
+	float dc = length(uv - center_c) - radius_c;
+	float near = 1.0 - smoothstep(2.0, 26.0, min(min(da, db), dc));
 	float m = texture(macro_tex, uv * 0.01).r;
 	vec3 c = mix(deep, shallow, clamp(near * 0.85 + m * 0.25, 0.0, 1.0));
 	// bakış açısı yatıklaştıkça gökyüzünü yansıtır (Fresnel)
@@ -260,7 +263,7 @@ void fragment() {
 """
 
 
-static func water_material(main_center: Vector2, main_r: float, luna_center: Vector2, luna_r: float) -> ShaderMaterial:
+static func water_material(main_center: Vector2, main_r: float, luna_center: Vector2, luna_r: float, third_center := Vector2(0, -400), third_r := 30.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader("deniz", WATER_SHADER)
 	m.set_shader_parameter("nrm", noise("dalga", 256, 0.03, 3, true, 6.0))
@@ -269,6 +272,8 @@ static func water_material(main_center: Vector2, main_r: float, luna_center: Vec
 	m.set_shader_parameter("radius_a", main_r)
 	m.set_shader_parameter("center_b", luna_center)
 	m.set_shader_parameter("radius_b", luna_r)
+	m.set_shader_parameter("center_c", third_center)
+	m.set_shader_parameter("radius_c", third_r)
 	return m
 
 
