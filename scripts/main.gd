@@ -347,6 +347,9 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
 	Visuals.apply_environment(env, sun)
+	# CI'daki ekran görüntüleri GPU'suz (yazılımla) çizilir: orada kenar yumuşatmayı kapat ki adım dakikalarca sürmesin
+	if OS.get_environment("HIZLI_CIZIM") == "1":
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 
 
 func _build_ground() -> void:
@@ -778,7 +781,7 @@ func _open_balloon() -> void:
 	_open_game("balon")
 
 
-## Lunapark oyunlarından birini başlatır ("balon", "kostebek", "ordek").
+## Lunapark oyunlarından birini başlatır ("balon", "kostebek", "ordek", "araba").
 func _open_game(id: String) -> void:
 	_set_play(false)
 	player.visible = false
@@ -813,7 +816,7 @@ func _on_ride_finished(_kind: String) -> void:
 
 ## Harita için lunapark işaretleri: [dünya konumu, yazı, renk]
 func _luna_marks() -> Array:
-	var names := {"balon": "Balon", "kostebek": "Köstebek", "ordek": "Ördek"}
+	var names := {"balon": "Balon", "kostebek": "Köstebek", "ordek": "Ördek", "araba": "Arabalar"}
 	var out := []
 	for id in lunapark.games:
 		out.append([lunapark.games[id].global_position, names[id], Color("ff8c42")])

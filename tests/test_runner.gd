@@ -13,7 +13,7 @@ const Pets = preload("res://scripts/pets.gd")
 const Garden = preload("res://scripts/garden.gd")
 const HouseTypes = preload("res://scripts/house_types.gd")
 
-const EXPECTED_CHECKS := 169
+const EXPECTED_CHECKS := 174
 
 var failures := 0
 var checks := 0
@@ -444,7 +444,7 @@ func _test_game_flow() -> void:
 		var a: Array = main._context_actions()
 		if a.size() != 1 or a[0][0] != spot[3]:
 			kinds[spot[2]] = false
-	_check(kinds.size() == 6 and kinds.values().all(func(v): return v), "oyun: lunaparkta 3 oyun, 2 araç ve görev panosu düğmesi var")
+	_check(kinds.size() == 7 and kinds.values().all(func(v): return v), "oyun: lunaparkta 4 oyun, 2 araç ve görev panosu düğmesi var")
 	var before := int(d["coins"])
 	main._open_balloon()
 	var g = main.balloon
@@ -529,6 +529,38 @@ func _test_game_flow() -> void:
 	duck._finish()
 	_check(int(d["coins"]) >= c1 + 3, "oyun: ördek oyunu bitince altın verilir")
 	duck.stop()
+	# araba yarışı: geri sayımdan sonra arabalar pistte kalır, çarpışınca seker, bitince ödül
+	var race = main.lunapark.games["araba"]
+	main._open_game("araba")
+	var grid0: Vector2 = race.cars[0]["pos"]
+	race._process(0.5)
+	_check(race.playing and race._cam.current and race.cars[0]["pos"] == grid0 and not main.player.input_enabled, "yarış: geri sayımda arabalar bekler")
+	race._countdown = 0.0
+	var on_track := true
+	for k in 400:
+		race.steer_input = race._ai_steer(race.cars[0])
+		race._process(1.0 / 30.0)
+		for c in race.cars:
+			if absf(float(race.project(c["pos"])[1])) > race.HW + 0.01:
+				on_track = false
+	_check(on_track and race.place == 0 and race.cars[0]["dist"] > race.lap_length() * 1.2, "yarış: arabalar pistte kalıp tur atar")
+	var ca: Dictionary = race.cars[0]
+	var cb: Dictionary = race.cars[1]
+	cb["pos"] = ca["pos"] + Vector2(sin(ca["yaw"]), cos(ca["yaw"])) * 0.9
+	ca["speed"] = race.MAX_SPEED
+	cb["speed"] = 0.0
+	race._collide_cars()
+	_check(ca["pos"].distance_to(cb["pos"]) >= race.CAR_R * 2.0 - 0.001 and cb["push"].length() > 1.0, "yarış: çarpışan arabalar birbirini iter")
+	var c2 := int(d["coins"])
+	race.collected = 2
+	race._track_progress()
+	for i in race.cars.size():
+		race.cars[i]["dist"] = race.lap_length() * race.LAPS - (0.05 if i == 0 else 5.0 + i)
+	race.cars[0]["speed"] = race.MAX_SPEED
+	race._process(1.0 / 30.0)
+	_check(race.place == 1 and int(d["coins"]) >= c2 + race.PRIZES[0] + 2 * race.COIN_VALUE, "yarış: birinci bitirince sıra ödülü ve toplanan altın verilir")
+	race.stop()
+	_check(not race.playing and main.player.input_enabled and main.player.visible, "yarış: çıkınca oyun devam eder")
 	# dönme dolap: binince kamera kabine geçer, inince oyuna dönülür
 	main._start_ride("dolap")
 	_check(main.lunapark.riding == "dolap" and main.lunapark.ride_camera().current and not main.player.input_enabled, "oyun: dönme dolaba binildi")

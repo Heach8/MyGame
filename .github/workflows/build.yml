@@ -116,6 +116,9 @@ jobs:
 
       - name: Ekran görüntüleri al (karakterleri görmek için)
         continue-on-error: true
+        timeout-minutes: 25
+        env:
+          HIZLI_CIZIM: "1"
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq mesa-vulkan-drivers xvfb > /dev/null
