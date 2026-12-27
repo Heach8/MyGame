@@ -11,6 +11,7 @@ const UiKit = preload("res://scripts/ui_kit.gd")
 const BalloonGameScript = preload("res://scripts/balloon_game.gd")
 const MoleGameScript = preload("res://scripts/mole_game.gd")
 const DuckGameScript = preload("res://scripts/duck_game.gd")
+const RaceGameScript = preload("res://scripts/race_game.gd")
 
 const WHEEL_POS := Vector3(8, 0, -18)
 const WHEEL_R := 8.0
@@ -20,6 +21,7 @@ const CABIN_X := -1.4  # kabinler tekerleğin önünde asılı
 const LEG_X := 2.6
 const CAROUSEL_POS := Vector3(8, 0, 17)
 const CAROUSEL_R := 5.6
+const RACE_POS := Vector3(-1, 0, 30.5)  # çarpışan araba pisti (güney kıyısı)
 const RIDE_TIME := {"dolap": 26.0, "karinca": 20.0}
 const RIDE_NAMES := {"dolap": "Dönme dolap", "karinca": "Atlıkarınca"}
 const BRIGHT := ["ff5c5c", "ffcf33", "5bb3ff", "6ad08a", "b48cff", "ff8c42", "ff7aa8"]
@@ -58,6 +60,7 @@ func _ready() -> void:
 		[BalloonGameScript, Vector3(-14, 0, -13), 0.0],
 		[MoleGameScript, Vector3(-14, 0, 13), PI],
 		[DuckGameScript, Vector3(25, 0, 0), -PI / 2.0],
+		[RaceGameScript, RACE_POS, PI],  # girişi kuzeye, meydana bakar
 	]
 	for d in defs:
 		var g = d[0].new()
@@ -95,6 +98,11 @@ func blocked_areas() -> Array:
 		out.append([Vector2(g.x, g.z), l[1]])
 	for id in games:
 		var g: Node3D = games[id]
+		if g.has_method("area_circles"):
+			for c in g.area_circles():
+				var p := g.to_global(c[0])
+				out.append([Vector2(p.x, p.z), c[1]])
+			continue
 		for z in [0.0, -2.5, -5.5]:
 			var p := g.to_global(Vector3(0, 0, z))
 			out.append([Vector2(p.x, p.z), 4.0])
@@ -222,7 +230,7 @@ func _build_paths() -> void:
 	_add(MapBuilder.cyl(9.0, 9.0, 0.05, 40), stone, Vector3(0, 0.025, 0))
 	_add(MapBuilder.cyl(7.0, 7.0, 0.06, 40), MapBuilder.mat(Color("f3e6cc")), Vector3(0, 0.03, 0))
 	# meydandan oyunlara giden yollar
-	for target in [Vector3(-14, 0, -10), Vector3(-14, 0, 10), Vector3(22, 0, 0), WHEEL_POS, CAROUSEL_POS]:
+	for target in [Vector3(-14, 0, -10), Vector3(-14, 0, 10), Vector3(22, 0, 0), WHEEL_POS, CAROUSEL_POS, RACE_POS + Vector3(-4.6, 0, -6.6)]:
 		var flat := Vector2(target.x, target.z)
 		var length := flat.length()
 		var p := _add(MapBuilder.box(Vector3(3.0, 0.045, length)), stone, Vector3(target.x / 2.0, 0.022, target.z / 2.0))
@@ -480,8 +488,8 @@ func _build_decor() -> void:
 	# kıyı boyunca ağaçlar (kapı ve yollar boş kalır)
 	for i in 40:
 		var a := TAU * i / 40.0
-		if absf(wrapf(a - PI * 1.5, -PI, PI)) < 0.35:
-			continue
+		if absf(wrapf(a - PI * 1.5, -PI, PI)) < 0.35 or absf(wrapf(a, -PI, PI)) < 0.42:
+			continue  # kapı ve çarpışan araba pisti
 		var r := Islands.luna_radius(a) - 4.0 - fmod(i * 1.7, 2.5)
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
 		var kind := "agac" if i % 3 != 0 else "cam"

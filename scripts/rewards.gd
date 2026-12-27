@@ -37,6 +37,8 @@ const TASKS := {
 	"kostebek_20": {"ad": "20 köstebek vur", "olay": "kostebek", "hedef": 20, "odul": 30, "luna": true},
 	"ordek_oyna": {"ad": "Ördek Avı oyna", "olay": "ordek_oyna", "hedef": 1, "odul": 20, "luna": true},
 	"ordek_15": {"ad": "15 ördek vur", "olay": "ordek", "hedef": 15, "odul": 30, "luna": true},
+	"araba_oyna": {"ad": "Araba Yarışı yap", "olay": "araba_oyna", "hedef": 1, "odul": 20, "luna": true},
+	"araba_birinci": {"ad": "Araba yarışında birinci ol", "olay": "araba", "hedef": 1, "odul": 30, "luna": true},
 	"dolap": {"ad": "Dönme dolaba bin", "olay": "dolap", "hedef": 1, "odul": 15, "luna": true},
 	"karinca": {"ad": "Atlıkarıncaya bin", "olay": "karinca", "hedef": 1, "odul": 15, "luna": true},
 	"lunapark": {"ad": "Köprüden lunaparka git", "olay": "lunapark", "hedef": 1, "odul": 10, "luna": true},
