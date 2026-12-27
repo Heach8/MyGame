@@ -357,7 +357,8 @@ func _build_room(id: String, index: int) -> void:
 	var hz := ROOM_HALF.y
 	var tur := str(s["tur"])
 	var floor_col := {"esya": Color("e8d3b4"), "giyim": Color("f6e7ee"), "buyucu": Color("3a3150"), "hayvan": Color("d9c49a"), "pazar": Color("cfae7e")}
-	var fm := Visuals.surface(floor_col.get(tur, Color("e8d3b4")), "tahta", 0.7, 0.8, 0.8) if tur != "buyucu" else Visuals.surface(floor_col[tur], "tas_yol", 0.8, 0.8, 0.9)
+	var floor_kind := {"esya": "parke", "giyim": "mermer", "hayvan": "tahta", "pazar": "tahta", "buyucu": "tas_yol"}
+	var fm := Visuals.surface(floor_col.get(tur, Color("e8d3b4")), floor_kind.get(tur, "parke"), 0.45 if tur != "buyucu" else 0.8, 0.8, 0.5 if tur == "giyim" else 0.8)
 	if id == "bahce":
 		fm = Visuals.grass_material(Color("74c56b"))
 	var floor_mi := _add(MapBuilder.box(Vector3(hx * 2 + 0.4, 0.2, hz * 2 + 0.4)), fm, Vector3(0, -0.1, 0), room)
@@ -365,8 +366,9 @@ func _build_room(id: String, index: int) -> void:
 	var wall_col := Color(str(s["duvar"]))
 	if tur == "buyucu":
 		wall_col = Color("4a3a72")
-	var wm := MapBuilder.mat(wall_col, 0.95)
-	var band := MapBuilder.mat(Color(str(s["tente"])).lerp(Color.WHITE, 0.25), 0.9)
+	var wm := Visuals.textured(MapBuilder.mat(wall_col, 0.95), "siva", 0.7, true)
+	# duvarın alt kısmı ahşap lambri
+	var band := Visuals.textured(MapBuilder.mat(Color(str(s["tente"])).lerp(Color.WHITE, 0.25), 0.7), "mese", 1.4, true)
 	var th := 0.25
 	var specs := [
 		[Vector3(hx * 2 + 2 * th, WALL_H, th), Vector3(0, WALL_H / 2, -hz - th / 2), Vector3(0, 0, -1)],
@@ -377,7 +379,7 @@ func _build_room(id: String, index: int) -> void:
 	for sp in specs:
 		var w := _add(MapBuilder.box(sp[0]), wm, sp[1], room)
 		_add(MapBuilder.box(sp[0] + Vector3(0.02, -WALL_H + 0.9, 0.02)), band, Vector3(0, -WALL_H / 2 + 0.45, 0), w)
-		_add(MapBuilder.box(sp[0] + Vector3(0.04, -WALL_H + 0.08, 0.04)), MapBuilder.mat(Color.WHITE), Vector3(0, -WALL_H / 2 + 0.92, 0), w)
+		_add(MapBuilder.box(sp[0] + Vector3(0.04, -WALL_H + 0.08, 0.04)), Visuals.textured(MapBuilder.mat(Color("fffaf0"), 0.6), "mese", 1.4, true), Vector3(0, -WALL_H / 2 + 0.92, 0), w)
 		_walls.append([w, sp[2]])
 		_solid(w, sp[0], Vector3.ZERO)
 	# kapı (ön duvarda) ve paspas, arka duvarda dükkânın adı
@@ -421,8 +423,9 @@ func _room_items(room: Node3D, id: String) -> void:
 	var cols := 5
 	var xs := [-6.6, -3.3, 0.0, 3.3, 6.6]
 	var zs := [-4.6, -1.4, 1.8]
-	var pedestal := MapBuilder.mat(Color("fffaf0"), 0.6)
-	var edge := MapBuilder.mat(Color(str(Catalog.SHOPS[id]["tente"])), 0.7)
+	# sergi kaidesi: açık meşe üst, dükkân renginde boyalı kenar
+	var pedestal := Visuals.textured(MapBuilder.mat(Color("f0dcbc"), 0.55), "mese", 1.4)
+	var edge := Visuals.glossy(MapBuilder.mat(Color(str(Catalog.SHOPS[id]["tente"])), 0.5), 0.4)
 	for k in items.size():
 		var item: String = items[k]
 		var pos := Vector3(xs[k % cols], 0, zs[mini(k / cols, zs.size() - 1)])
@@ -602,29 +605,25 @@ func _room_pets(room: Node3D, id: String) -> void:
 
 ## Manav Pazarı: meyve sebze kasaları ve tezgâh (bahçeden toplanan ürünler burada satılır).
 func _room_market(room: Node3D, id: String) -> void:
-	var wood := MapBuilder.mat(Color("c98b52"), 0.8)
 	var plants := Garden.PLANTS.keys()
 	var colors := {"havuc": "ff8c42", "lale": "ff5c7a", "domates": "e53935", "aycicegi": "ffcf33", "cilek": "ff2e4d", "karpuz": "3f9a4e"}
 	for k in plants.size():
 		var plant: String = plants[k]
 		var pos := Vector3(-4.6 + (k % 3) * 4.6, 0, -4.4 if k < 3 else -0.4)
-		_add(MapBuilder.box(Vector3(2.6, 0.7, 1.4)), wood, pos + Vector3(0, 0.35, 0), room)
-		_add(MapBuilder.box(Vector3(2.7, 0.08, 1.5)), MapBuilder.mat(Color("8a5a3b")), pos + Vector3(0, 0.72, 0), room)
-		var r := 0.32 if plant == "karpuz" else 0.16
-		var n := 4 if plant == "karpuz" else 12
-		for i in n:
-			var per := 2 if plant == "karpuz" else 6
-			var step := 2.0 / per
-			var b := _add(MapBuilder.sphere(r, 10, 7), MapBuilder.mat(Color(colors.get(plant, "ffcf33")), 0.45), pos + Vector3(-1.0 + step * 0.5 + (i % per) * step, 0.76 + r, -0.3 + (i / per) * 0.6), room)
-			if plant == "havuc":
-				b.scale = Vector3(0.6, 0.6, 1.6)
+		# tahta sehpa üstünde çıtalı kasa, içinde tepeleme ürün
+		var table := Visuals.wood(Color("a0703f"))
+		for lx in [-1.2, 1.2]:
+			for lz in [-0.6, 0.6]:
+				_add(MapBuilder.box(Vector3(0.1, 0.32, 0.1)), table, pos + Vector3(lx, 0.16, lz), room)
+		_add(MapBuilder.box(Vector3(2.7, 0.06, 1.5)), table, pos + Vector3(0, 0.35, 0), room)
+		Visuals.produce_crate(room, pos + Vector3(0, 0.38, 0), Vector3(2.5, 0.38, 1.3), Color(colors.get(plant, "ffcf33")), plant, 5 if plant == "karpuz" else 18)
 		_solid(room, Vector3(2.6, 1.0, 1.4), pos + Vector3(0, 0.5, 0))
 		var p: Dictionary = Garden.PLANTS[plant]
-		_tag(room, "%s\ntanesi %d altın" % [p["ad"], int(p["fiyat"])], pos + Vector3(0, 0.45, 0.72))
+		_tag(room, "%s\ntanesi %d altın" % [p["ad"], int(p["fiyat"])], pos + Vector3(0, 0.2, 0.82))
 		_spots[id].append([pos + Vector3(0, 0, 1.55), "pazar", plant, "Sat: " + str(p["ad"])])
 	# tente
 	for i in 10:
-		var stripe := _add(MapBuilder.box(Vector3(1.8, 0.05, 1.2)), MapBuilder.mat(Color("e35d5b" if i % 2 == 0 else "fffaf0")), Vector3(-8.1 + i * 1.8, 3.0, -ROOM_HALF.y + 0.7), room)
+		var stripe := _add(MapBuilder.box(Vector3(1.8, 0.05, 1.2)), Visuals.textured(MapBuilder.mat(Color("e35d5b" if i % 2 == 0 else "fffaf0"), 0.95), "kumas", 2.5), Vector3(-8.1 + i * 1.8, 3.0, -ROOM_HALF.y + 0.7), room)
 		stripe.rotation.x = -0.35
 	var counter_at := Vector3(4.6, 0, 2.6)
 	_counter(room, id, counter_at)
@@ -657,8 +656,9 @@ func _mannequin(room: Node3D, pos: Vector3, costume: String, base: Color) -> voi
 ## Kasa: tezgâh ve üstünde kasa makinesi.
 func _counter(room: Node3D, id: String, at: Vector3) -> void:
 	var col := Color(str(Catalog.SHOPS[id]["tente"]))
-	_add(MapBuilder.rbox(Vector3(3.2, 1.05, 1.0), 0.08), MapBuilder.mat(Color("fffaf0"), 0.6), at + Vector3(0, 0.52, 0), room)
-	_add(MapBuilder.box(Vector3(3.24, 0.12, 1.04)), MapBuilder.mat(col, 0.6), at + Vector3(0, 1.0, 0), room)
+	_add(MapBuilder.rbox(Vector3(3.2, 1.05, 1.0), 0.08), Visuals.textured(MapBuilder.mat(Color("d9b48a"), 0.55), "mese", 1.4), at + Vector3(0, 0.52, 0), room)
+	_add(MapBuilder.box(Vector3(3.24, 0.12, 1.04)), Visuals.textured(MapBuilder.mat(Color("f2efe9"), 0.3), "mermer", 1.0), at + Vector3(0, 1.0, 0), room)
+	_add(MapBuilder.box(Vector3(3.22, 0.1, 1.02)), Visuals.glossy(MapBuilder.mat(col, 0.5)), at + Vector3(0, 0.12, 0), room)
 	_add(MapBuilder.rbox(Vector3(0.5, 0.35, 0.4), 0.05), MapBuilder.mat(Color("34405e"), 0.4), at + Vector3(-0.8, 1.24, 0), room)
 	_add(MapBuilder.box(Vector3(0.4, 0.18, 0.04)), MapBuilder.mat(Color("8fe0ff"), 0.2), at + Vector3(-0.8, 1.48, 0.12), room)
 	_solid(room, Vector3(3.2, 1.2, 1.0), at + Vector3(0, 0.6, 0))
@@ -668,7 +668,7 @@ func _counter(room: Node3D, id: String, at: Vector3) -> void:
 
 ## Raf; arkası duvara dayanır (back: +1 sağ duvar, -1 sol duvar).
 func _shelf(room: Node3D, at: Vector3, size: Vector3, col: Color, back: float = 1.0) -> void:
-	var m := MapBuilder.mat(col, 0.7)
+	var m := Visuals.textured(MapBuilder.mat(col, 0.6), "mese", 1.4)
 	_add(MapBuilder.box(Vector3(0.08, size.y, size.z)), m, at + Vector3(back * (size.x / 2.0 - 0.04), size.y / 2.0, 0), room)
 	var rows := int(size.y / 0.6)
 	for r in rows + 1:

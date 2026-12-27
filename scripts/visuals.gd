@@ -488,3 +488,150 @@ static func fur(color: Color) -> StandardMaterial3D:
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(4, 4, 4)
 	return m
+
+
+# ---------- StandardMaterial3D'ye gerçek doku ayrıntısı ----------
+
+## Var olan düz renkli malzemeye doku ayrıntısı ve kabartma ekler; rengi (albedo_color) değişmez.
+## kind: tahta, mese, kumas, kadife, parke, mermer, tugla, siva, kiremit.
+## world: dünya koordinatlı (binalar, zeminler); false: nesneyle birlikte döner (eşyalar).
+static func textured(m: StandardMaterial3D, kind: String, scale := 1.0, world := false) -> StandardMaterial3D:
+	m.albedo_texture = tex(kind + "_a")
+	m.normal_enabled = true
+	m.normal_texture = tex(kind + "_n")
+	m.normal_scale = {"kumas": 0.6, "kadife": 0.5, "mermer": 0.4, "parke": 0.8}.get(kind, 1.0)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = world
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	match kind:
+		"kumas", "kadife":
+			m.roughness = 1.0
+			m.metallic_specular = 0.25
+			m.rim_enabled = true
+			m.rim = 0.3
+			m.rim_tint = 0.8
+		"mermer":
+			m.roughness = 0.25
+		"parke", "mese":
+			m.roughness = 0.55
+	return m
+
+
+## Kaydırak, salıncak gibi boyalı plastik/metal eşyalar için cilalı görünüm (renk değişmez).
+static func glossy(m: StandardMaterial3D, rough := 0.3) -> StandardMaterial3D:
+	m.roughness = rough
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.6
+	m.clearcoat_roughness = 0.2
+	return m
+
+
+# ---------- manav: tahta kasa ve meyve-sebze ----------
+
+## Çıtalı tahta kasa (iç ölçüsü size) ve içinde ürünler. kind: havuc, domates, cilek, karpuz, lale, aycicegi...
+static func produce_crate(parent: Node3D, pos: Vector3, size: Vector3, color: Color, kind: String, count: int) -> void:
+	var wood := wood(Color("c99862"))
+	var dark := surface(Color("6b4a32"), "tahta", 1.3, 0.6, 0.9)
+	var crate := Node3D.new()
+	crate.position = pos
+	parent.add_child(crate)
+	# dibi ve içi (ürünlerin arasından görünen koyu gölge)
+	_mi(crate, _box(Vector3(size.x, 0.05, size.z)), dark, Vector3(0, 0.025, 0))
+	_mi(crate, _box(Vector3(size.x - 0.06, size.y * 0.6, size.z - 0.06)), dark, Vector3(0, size.y * 0.3, 0))
+	# yanlarda iki sıra çıta, köşelerde dikmeler
+	for row in 2:
+		var y := size.y * (0.28 + row * 0.5)
+		for z in [-size.z / 2.0, size.z / 2.0]:
+			_mi(crate, _box(Vector3(size.x + 0.04, size.y * 0.36, 0.04)), wood, Vector3(0, y, z))
+		for x in [-size.x / 2.0, size.x / 2.0]:
+			_mi(crate, _box(Vector3(0.04, size.y * 0.36, size.z)), wood, Vector3(x, y, 0))
+	for x in [-size.x / 2.0, size.x / 2.0]:
+		for z in [-size.z / 2.0, size.z / 2.0]:
+			_mi(crate, _box(Vector3(0.07, size.y + 0.02, 0.07)), wood, Vector3(x, size.y / 2.0, z))
+	# ürünler: kasanın üstünde tepeleme, her biri biraz farklı boy ve açıda
+	var skin := plastic(color, 0.35)
+	var leaf := plastic(Color("3f9a4e"), 0.5)
+	var per := maxi(1, int(round(sqrt(count * size.x / size.z))))
+	var rows := int(ceil(float(count) / per))
+	for i in count:
+		var cx := -size.x / 2.0 + size.x * (float(i % per) + 0.5) / per
+		var cz := -size.z / 2.0 + size.z * (float(i / per) + 0.5) / rows
+		var h := sin(i * 12.9898) * 0.5 + 0.5
+		var p := Vector3(cx + (h - 0.5) * 0.05, size.y * 0.62, cz + (fmod(h * 7.0, 1.0) - 0.5) * 0.05)
+		var s := 0.9 + h * 0.2
+		match kind:
+			"havuc":
+				var c := _mi(crate, _cyl(0.0, 0.07, 0.42, 10), skin, p + Vector3(0, 0.07, 0))
+				c.rotation = Vector3(PI / 2.0, h * 0.6, 0)
+				c.scale = Vector3.ONE * s
+				var top := _mi(crate, _cyl(0.01, 0.04, 0.12, 6), leaf, p + Vector3(0, 0.07, -0.25 * s))
+				top.rotation.x = -PI / 2.0
+			"karpuz":
+				var w := _mi(crate, _sph(0.3, 20, 14), stripes_material(color), p + Vector3(0, 0.22, 0))
+				w.scale = Vector3(1.0, 0.85, 1.25) * s
+				w.rotation.y = h
+			"lale", "aycicegi":
+				var stem := _mi(crate, _cyl(0.012, 0.012, 0.42, 6), leaf, p + Vector3(0, 0.2, 0))
+				stem.rotation.z = (h - 0.5) * 0.4
+				var head := _mi(crate, _sph(0.075 if kind == "lale" else 0.11, 12, 8), skin, p + Vector3(0, 0.43, 0))
+				head.scale = Vector3(1.0, 1.3, 1.0) if kind == "lale" else Vector3(1.0, 0.35, 1.0)
+			_:
+				var r := 0.13 if kind != "cilek" else 0.08
+				var f := _mi(crate, _sph(r, 16, 12), skin, p + Vector3(0, r * 0.8, 0))
+				f.scale = Vector3(1.0, 0.88, 1.0) * s if kind == "domates" else (Vector3(1.0, 1.25, 1.0) * s if kind == "cilek" else Vector3.ONE * s)
+				var st := _mi(crate, _cyl(0.0, r * 0.45, r * 0.25, 6), leaf, p + Vector3(0, r * 1.62 if kind != "cilek" else r * 1.9, 0))
+				st.scale = Vector3(1.0, 1.0, 1.0)
+
+
+static func stripes_material(color: Color) -> StandardMaterial3D:
+	var m := plastic(color, 0.45).duplicate()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.55, 0.85, 0.5))
+	g.set_color(1, Color(1, 1, 1))
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.add_point(0.5, Color(1, 1, 1))
+	g.set_offset(1, 0.5)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 64
+	t.height = 4
+	t.repeat = GradientTexture2D.REPEAT
+	m.albedo_texture = t
+	m.uv1_scale = Vector3(8, 1, 1)
+	return m
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func _cyl(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+static func _sph(r: float, seg: int, rings: int) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = seg
+	s.rings = rings
+	return s
+
+
+static func _mi(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi

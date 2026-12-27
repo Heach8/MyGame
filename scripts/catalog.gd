@@ -4,6 +4,7 @@ extends RefCounted
 
 const MapBuilder = preload("res://scripts/map_builder.gd")
 const Islands = preload("res://scripts/islands.gd")
+const Visuals = preload("res://scripts/visuals.gd")
 
 const ITEMS := {
 	# --- Mobilya Mağazası (evin içi) ---
@@ -86,6 +87,10 @@ const SHOP_RING := 21.0
 const SHOP_SCALE := 1.3
 
 ## Adadaki ilk haritadan gelen ve MapBuilder'ın zaten çizebildiği türler.
+## Eşyanın ana rengi hangi yüzeyle çizilir.
+const FABRIC_ITEMS := {"yatak": "kumas", "kanepe": "kadife", "hali": "kumas", "hayvan_yatagi": "kadife", "ayi": "kadife"}
+const WOOD_ITEMS := ["masa", "sandalye", "kitaplik", "dolap", "cit"]
+const GLOSSY_ITEMS := ["kaydirak", "salincak", "tv", "abajur"]
 const MAP_KINDS := ["cicek", "kaya", "lamba", "bank", "cam", "agac", "havuz"]
 
 
@@ -172,6 +177,19 @@ static func make(id: String, with_body: bool = true, color: String = "") -> Node
 	var acc := MapBuilder.mat(main, 0.85)
 	var acc_light := MapBuilder.mat(main.lightened(0.22), 0.9)
 	var acc_dark := MapBuilder.mat(main.darkened(0.25), 0.8)
+	# gerçekçi yüzey: ahşap damarı, kumaş dokusu, cilalı plastik (renkler aynı kalır)
+	Visuals.textured(wood, "mese", 1.6)
+	Visuals.textured(dark_wood, "mese", 1.6)
+	if FABRIC_ITEMS.has(id):
+		Visuals.textured(white, "kumas", 3.0)
+		for m in [acc, acc_light, acc_dark]:
+			Visuals.textured(m, FABRIC_ITEMS[id], 2.5)
+	elif WOOD_ITEMS.has(id):
+		for m in [acc, acc_light, acc_dark]:
+			Visuals.textured(m, "mese", 1.6)
+	elif GLOSSY_ITEMS.has(id):
+		for m in [acc, acc_light, acc_dark]:
+			Visuals.glossy(m)
 	match id:
 		"yatak":
 			_add(node, MapBuilder.rbox(Vector3(1.24, 0.3, 2.04), 0.05), wood, Vector3(0, 0.2, 0))
@@ -440,20 +458,33 @@ static func make_shop_building(shop: String) -> Node3D:
 	var s: Dictionary = SHOPS[shop]
 	var node := Node3D.new()
 	node.name = "Magaza_" + shop
-	var wall := _m(str(s["duvar"]).substr(1))
-	var awning_a := _m(str(s["tente"]).substr(1))
-	var awning_b := _m("ffffff")
+	var wall := Visuals.textured(_m(str(s["duvar"]).substr(1), 0.9), "siva", 0.8, true)
+	var awning_a := Visuals.textured(_m(str(s["tente"]).substr(1), 0.95), "kumas", 2.5)
+	var awning_b := Visuals.textured(_m("fffaf0", 0.95), "kumas", 2.5)
+	var cornice := Visuals.textured(_m("fffaf0", 0.7), "siva", 1.0, true)
 	_add(node, MapBuilder.box(Vector3(6.0, 3.4, 5.0)), wall, Vector3(0, 1.7, 0))
-	_add(node, MapBuilder.box(Vector3(6.4, 0.3, 5.4)), awning_a, Vector3(0, 3.55, 0))
+	# tuğla kaide, köşe pilastırları ve beyaz silme: düz kutu yerine bina gibi dursun
+	_add(node, MapBuilder.box(Vector3(6.12, 0.55, 5.12)), Visuals.textured(_m("b8664c", 0.9), "tugla", 1.4, true), Vector3(0, 0.275, 0))
+	for cx in [-3.0, 3.0]:
+		_add(node, MapBuilder.box(Vector3(0.3, 3.4, 0.3)), cornice, Vector3(cx, 1.7, 2.5))
+	_add(node, MapBuilder.box(Vector3(6.3, 0.18, 5.3)), cornice, Vector3(0, 3.36, 0))
+	_add(node, MapBuilder.box(Vector3(6.4, 0.3, 5.4)), Visuals.textured(_m(str(s["tente"]).substr(1), 0.8), "siva", 1.0, true), Vector3(0, 3.55, 0))
 	# çizgili tente
 	for i in 8:
 		var stripe := _add(node, MapBuilder.box(Vector3(0.75, 0.06, 1.3)), awning_a if i % 2 == 0 else awning_b, Vector3(-2.625 + i * 0.75, 2.75, 3.0))
 		stripe.rotation.x = 0.35
 	# kapı ve vitrinler
-	var glass := _m("aee0ff", 0.15)
+	var glass := _m("9fd3f0", 0.04)
+	glass.metallic = 0.35
+	glass.metallic_specular = 0.9
 	glass.emission_enabled = true
-	glass.emission = Color("6fbfff")
-	glass.emission_energy_multiplier = 0.35
+	glass.emission = Color("ffe6b8")
+	glass.emission_energy_multiplier = 0.25
+	# kapı ve vitrin çerçeveleri koyu ahşap
+	var frame := Visuals.textured(_m("5a3d2b", 0.6), "mese", 1.6)
+	_add(node, MapBuilder.box(Vector3(1.5, 2.28, 0.06)), frame, Vector3(0, 1.14, 2.5))
+	for fx in [-2.0, 2.0]:
+		_add(node, MapBuilder.box(Vector3(1.56, 1.36, 0.06)), frame, Vector3(fx, 1.4, 2.5))
 	_add(node, MapBuilder.box(Vector3(1.3, 2.1, 0.08)), glass, Vector3(0, 1.05, 2.52))
 	_add(node, MapBuilder.box(Vector3(1.5, 0.12, 0.12)), _m("ffffff"), Vector3(0, 2.16, 2.54))
 	for x in [-2.0, 2.0]:
@@ -477,7 +508,8 @@ static func make_shop_building(shop: String) -> Node3D:
 		"buyucu":
 			_wizard_window(node)
 	# tabela
-	var sign_bg := _add(node, MapBuilder.box(Vector3(4.6, 0.75, 0.12)), _m("fffaf0"), Vector3(0, 3.0, 2.62))
+	var sign_bg := _add(node, MapBuilder.box(Vector3(4.6, 0.75, 0.12)), Visuals.textured(_m("f3e3c3", 0.6), "mese", 1.2), Vector3(0, 3.0, 2.62))
+	_add(node, MapBuilder.box(Vector3(4.75, 0.9, 0.08)), Visuals.textured(_m("5a3d2b", 0.6), "mese", 1.6), Vector3(0, 3.15, 2.57))
 	sign_bg.position.y = 3.15
 	var label := Label3D.new()
 	label.text = str(s["ad"])
@@ -539,17 +571,14 @@ static func _wizard_window(parent: Node3D) -> void:
 
 ## Pazarın önündeki meyve sebze kasaları.
 static func _market_stall(parent: Node3D) -> void:
-	var produce := ["ff8c42", "e53935", "ffcf33", "3f9a4e", "ff2e4d"]
+	var produce := [["havuc", "ff8c42"], ["domates", "e53935"], ["aycicegi", "ffcf33"], ["karpuz", "3f9a4e"]]
 	for k in 4:
-		var crate := Node3D.new()
-		crate.position = Vector3(-2.3 + k * 1.55, 0, 3.3)
-		parent.add_child(crate)
-		_add(crate, MapBuilder.box(Vector3(1.2, 0.5, 0.8)), _m("c98b52"), Vector3(0, 0.45, 0))
-		for i in 6:
-			var r := 0.13 if k != 3 else 0.2
-			_add(crate, MapBuilder.sphere(r, 10, 7), _m(produce[k], 0.4), Vector3(-0.38 + (i % 3) * 0.38, 0.72 + (r - 0.13), -0.18 + (i / 3) * 0.36))
+		var stand := Node3D.new()
+		stand.position = Vector3(-2.3 + k * 1.55, 0, 3.3)
+		parent.add_child(stand)
 		for x in [-0.55, 0.55]:
-			_add(crate, MapBuilder.box(Vector3(0.08, 0.2, 0.08)), _m("8a5a3b"), Vector3(x, 0.1, 0))
+			_add(stand, MapBuilder.box(Vector3(0.08, 0.2, 0.08)), Visuals.wood(Color("8a5a3b")), Vector3(x, 0.1, 0))
+		Visuals.produce_crate(stand, Vector3(0, 0.2, 0), Vector3(1.2, 0.45, 0.8), Color(produce[k][1]), produce[k][0], 4 if produce[k][0] == "karpuz" else 8)
 
 
 static func _m(hex: String, roughness: float = 0.8) -> StandardMaterial3D:

@@ -345,9 +345,11 @@ func _make_exterior(t: String, wall_color: Color, roof_color: Color) -> Node3D:
 	var node := Node3D.new()
 	node.name = "EvDis"
 	node.transform = xform("dis") * Transform3D(Basis.IDENTITY, Vector3(0, 0, HouseTypes.exterior_center_z(t)))
-	var wall := MapBuilder.mat(wall_color)
-	var trim := MapBuilder.mat(Color.WHITE)
+	var wall := Visuals.textured(MapBuilder.mat(wall_color, 0.9), "siva", 0.8, true)
+	var trim := Visuals.textured(MapBuilder.mat(Color("fffaf0"), 0.7), "siva", 1.0, true)
 	_box(node, Vector3(size.x, height, size.z), wall, Vector3(0, height / 2.0, 0))
+	# taş kaide: ev zemine oturmuş görünsün
+	_box(node, Vector3(size.x + 0.1, 0.45, size.z + 0.1), Visuals.textured(MapBuilder.mat(Color("c9bfae"), 0.9), "tugla", 1.6, true), Vector3(0, 0.225, 0))
 	# katlar arası beyaz kuşak
 	for k in range(1, floors):
 		_box(node, Vector3(size.x + 0.12, 0.18, size.z + 0.12), trim, Vector3(0, size.y * k, 0))
@@ -356,19 +358,21 @@ func _make_exterior(t: String, wall_color: Color, roof_color: Color) -> Node3D:
 	var rr := (size.x / 2.0 + 0.6) * sqrt(2.0)
 	var roof_h := 1.6 + size.x * 0.08
 	roof.mesh = MapBuilder.cyl(0.0, rr, roof_h, 4)
-	roof.material_override = MapBuilder.mat(roof_color)
+	roof.material_override = Visuals.textured(MapBuilder.mat(roof_color, 0.8), "kiremit", 1.1, true)
 	roof.rotation.y = PI / 4.0
 	roof.scale = Vector3(1.0, 1.0, (size.z + 1.2) / (size.x + 1.2))
 	roof.position.y = height + roof_h / 2.0
 	node.add_child(roof)
-	_box(node, Vector3(0.45, 1.1, 0.45), MapBuilder.mat(Color("b5655a")), Vector3(size.x * 0.26, height + 1.0, size.z * 0.14))
+	_box(node, Vector3(0.45, 1.1, 0.45), Visuals.textured(MapBuilder.mat(Color("b5655a"), 0.9), "tugla", 2.0, true), Vector3(size.x * 0.26, height + 1.0, size.z * 0.14))
 	# ön yüz adanın ortasına (-z) bakar
 	var front := -size.z / 2.0 - 0.02
-	_box(node, Vector3(1.1, 2.0, 0.1), MapBuilder.mat(Color("8a5a3b")), Vector3(0, 1.0, front))
+	_box(node, Vector3(1.1, 2.0, 0.1), Visuals.textured(MapBuilder.mat(Color("8a5a3b"), 0.6), "mese", 1.6), Vector3(0, 1.0, front))
 	_box(node, Vector3(1.3, 0.12, 0.14), trim, Vector3(0, 2.06, front))
 	var knob := MeshInstance3D.new()
 	knob.mesh = MapBuilder.sphere(0.06, 8, 6)
-	knob.material_override = MapBuilder.mat(Color("ffd23f"), 0.3)
+	var brass := MapBuilder.mat(Color("e0b040"), 0.25)
+	brass.metallic = 0.9
+	knob.material_override = brass
 	knob.position = Vector3(0.35, 1.0, front - 0.08)
 	node.add_child(knob)
 	var glass := MapBuilder.mat(Color("aee0ff"), 0.2)
@@ -455,9 +459,9 @@ func _build_rooms() -> void:
 	_parts.clear()
 	_room_tip = tip()
 	if _floor_mat == null:
-		_floor_mat = MapBuilder.mat(Color("c98b52"), 0.7)
-		_wall_mat = MapBuilder.mat(Color("fff4e0"), 0.95)
-		_band_mat = MapBuilder.mat(Color("e0d0b8"), 0.95)
+		_floor_mat = Visuals.textured(MapBuilder.mat(Color("c98b52"), 0.6), "parke", 0.5, true)
+		_wall_mat = Visuals.textured(MapBuilder.mat(Color("fff4e0"), 0.95), "siva", 0.7, true)
+		_band_mat = Visuals.textured(MapBuilder.mat(Color("e0d0b8"), 0.7), "mese", 1.4, true)
 	for k in HouseTypes.floors(_room_tip):
 		_rooms.append(_build_floor(k))
 
