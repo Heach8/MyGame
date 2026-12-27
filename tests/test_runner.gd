@@ -13,7 +13,7 @@ const Pets = preload("res://scripts/pets.gd")
 const Garden = preload("res://scripts/garden.gd")
 const HouseTypes = preload("res://scripts/house_types.gd")
 
-const EXPECTED_CHECKS := 180
+const EXPECTED_CHECKS := 193
 
 var failures := 0
 var checks := 0
@@ -292,6 +292,46 @@ func _test_islands() -> void:
 		radii.append(Islands.main_radius(TAU * i / 72.0))
 	_check(radii.max() - radii.min() > 12.0 and radii.min() > 60.0, "dünya: ana ada büyük ve kıyısı girintili çıkıntılı")
 	_check(lc.x - Islands.luna_radius(PI * 1.5) - Islands.main_radius(PI / 2.0) > 15.0, "dünya: iki ada arasında deniz var")
+	# Çarşı Adası ve iki yeni köprü
+	var ac := Islands.avm_center()
+	var brs := Islands.bridges()
+	var sea_ok := true
+	for i in 72:
+		var a := TAU * i / 72.0
+		var q := ac + Vector2(sin(a), cos(a)) * (Islands.avm_radius(a) + Islands.BEACH + 2.0)
+		if Islands.coast_distance(q) > -8.0 or Islands.luna_coast_distance(q) > -8.0:
+			sea_ok = false
+	_check(Islands.on_avm(ac) and sea_ok and brs.size() == 3, "dünya: Çarşı Adası ayrı bir ada, öbür ikisiyle arasında deniz var")
+	var bridges_ok := true
+	for br in brs.slice(1):
+		var a2: Vector2 = br["a"]
+		var b2: Vector2 = br["b"]
+		var m := (a2 + b2) / 2.0
+		var side := (b2 - a2).normalized().orthogonal() * 4.0
+		var walk := true
+		for k in 21:
+			walk = walk and Islands.is_on_land(a2.lerp(b2, k / 20.0))
+		if not walk or Islands.is_on_land(m + side) or Islands.is_on_land(m - side) or a2.distance_to(b2) < 15.0 or a2.distance_to(b2) > 40.0:
+			bridges_ok = false
+	_check(bridges_ok and Islands.coast_distance(brs[1]["a"]) > 0.0 and Islands.luna_coast_distance(brs[2]["a"]) > 0.0 and Islands.avm_coast_distance(brs[1]["b"]) > 0.0 and Islands.avm_coast_distance(brs[2]["b"]) > 0.0, "dünya: Çarşı Adası ana adaya ve lunaparka köprüyle bağlı, köprünün yanı deniz")
+	var shops_ok := true
+	for sid in Catalog.SHOPS:
+		var sp := Catalog.shop_pos(sid)
+		var y := Catalog.shop_yaw(sid)
+		var half := Vector2(3.0, 2.5) * Catalog.SHOP_SCALE
+		for cx in [-half.x, half.x]:
+			for cz in [-half.y, half.y]:
+				var w := Basis(Vector3.UP, y) * Vector3(cx, 0, cz) + sp
+				if Islands.avm_coast_distance(Vector2(w.x, w.z)) < 2.0:
+					shops_ok = false
+		var door := Catalog.shop_door(sid)
+		if door.distance_to(Vector3(ac.x, 0, ac.y)) > sp.distance_to(Vector3(ac.x, 0, ac.y)) or Islands.avm_coast_distance(Vector2(door.x, door.z)) < 5.0:
+			shops_ok = false
+		for br in brs.slice(1):
+			var l := Islands.bridge_local(br, Vector2(sp.x, sp.z))
+			if absf(l.y) < 7.0 and l.x > -30.0 and l.x < Islands.bridge_length(br) + 8.0:
+				shops_ok = false
+	_check(shops_ok and Catalog.SHOPS.size() == 6 and Catalog.SHOPS.has("buyucu"), "dünya: altı dükkân (büyücü dahil) Çarşı Adası'nda, kapıları meydana bakıyor, köprü yollarında değil")
 
 
 func _test_plots() -> void:
@@ -309,7 +349,8 @@ func _test_plots() -> void:
 	var clear := true
 	for p in all:
 		for sid in Catalog.SHOPS:
-			if Plots.contains(p, Vector2(Catalog.SHOPS[sid]["x"], Catalog.SHOPS[sid]["z"]), 4.0):
+			var sp := Catalog.shop_pos(sid)
+			if Plots.contains(p, Vector2(sp.x, sp.z), 4.0):
 				clear = false
 		if Plots.contains(p, Vector2.ZERO, 6.0) or Plots.contains(p, Vector2(0, -13), 3.0):
 			clear = false
@@ -331,7 +372,12 @@ func _test_plots() -> void:
 		for x in range(10, 80, 2):
 			if Plots.contains(p, Vector2(x, 0), 2.5):
 				bridge_free = false
-	_check(bridge_free, "arsa: köprüye giden yolda arsa yok")
+	var head: Vector2 = Islands.bridges()[1]["a"]
+	for p in all:
+		for k in range(8, int(head.length()), 2):
+			if Plots.contains(p, head.normalized() * k, 1.8):
+				bridge_free = false
+	_check(bridge_free, "arsa: lunaparka ve çarşıya giden yollarda arsa yok")
 	var xf := Plots.garden_xform("a5")
 	var front: Vector3 = xf * Vector3(0, 0, -Plots.HALF)
 	_check(Vector2(front.x, front.z).length() < Vector2(xf.origin.x, xf.origin.z).length(), "arsa: evin kapısı adanın ortasına bakar")
@@ -366,6 +412,7 @@ func _test_game_flow() -> void:
 	main.shop_panel._on_buy()
 	_check(GameSave.bag_count(d, "yatak") == 1 and d["coins"] == 940, "oyun: mağaza ekranından yatak alındı")
 	main.shop_panel._on_close()
+	_test_mall(main)
 	var pid := "a4"
 	var hn = main.houses[pid]
 	main._go_to_plot(pid)
@@ -693,6 +740,56 @@ func _test_garden() -> void:
 	var s := GameSave.sanitize({"ambar": {"havuc": 5000, "elma": 3, "lale": -2}, "plots": {"a1": {"built": true, "dis": [{"id": "tarla", "x": 0, "z": 0, "ekin": "karpuz", "ekim": 10, "sulandi": true}, {"id": "tarla", "x": 3, "z": 0, "ekin": "zehir", "ekim": 5}]}}})
 	var dis: Array = s["plots"]["a1"]["dis"]
 	_check(s["ambar"] == {"havuc": Garden.MAX_STOCK} and dis[0]["ekin"] == "karpuz" and dis[0]["sulandi"] and not dis[1].has("ekin"), "bahçe: kayıt temizlenir, ekin korunur")
+
+
+## Çarşı Adası: haritadan git, dükkâna gir, rafın önünde ürüne bak, büyücü dükkânı, çık.
+func _test_mall(main) -> void:
+	const MallScript = preload("res://scripts/mall.gd")
+	main._go_to_plot("carsi")
+	var pp: Vector3 = main.player.global_position
+	_check(Islands.on_avm(Vector2(pp.x, pp.z)) and main.player.input_enabled, "çarşı: haritadan Çarşı Adası'na gidildi")
+	var rooms_ok := true
+	for sid in Catalog.SHOPS:
+		var list: Array = main.mall.spots(sid)
+		var r: Rect2 = MallScript.floor_limit(sid)
+		if list.filter(func(x): return x[1] == "cik").size() != 1 or list.size() < 3:
+			rooms_ok = false
+		for x in list:
+			if not r.grow(0.3).has_point(Vector2(x[0].x, x[0].z)):
+				rooms_ok = false
+		if not r.has_point(Vector2(MallScript.door_inside(sid).x, MallScript.door_inside(sid).z)):
+			rooms_ok = false
+	_check(rooms_ok and main.mall.spots("mobilya").filter(func(x): return x[1] == "esya").size() == Catalog.shop_items("mobilya").size(), "çarşı: her dükkânın içinde raflar ve çıkış var, mobilyaların hepsi rafta")
+	main.player.global_position = Catalog.shop_door("mobilya") + Vector3(0, 0.2, 0)
+	main._action_key = "-"
+	var sa: Array = main._context_actions()
+	_check(sa.size() == 1 and str(sa[0][0]) == "Gir: Mobilya Mağazası", "çarşı: dükkânın kapısında \"Gir\" düğmesi çıkar")
+	sa[0][1].call()
+	_check(main.in_shop == "mobilya" and main.player.global_position.z < -1100.0 and main.player.limit_rect.has_area(), "çarşı: dükkânın içine girildi")
+	var sofa: Array = main.mall.spots("mobilya").filter(func(x): return x[2] == "kanepe")
+	main.player.global_position = sofa[0][0] + Vector3(0, 0.2, 0)
+	sa = main._context_actions()
+	_check(sa.size() == 2 and sa[0][0] == "Bak: Kanepe" and sa[1][0] == "Dışarı çık", "çarşı: rafın önünde ürün ve çıkış düğmesi çıkar")
+	sa[0][1].call()
+	_check(main.shop_panel.visible and main.shop_panel._selected == "kanepe", "çarşı: raftaki kanepe satış ekranında seçili açılır")
+	main.shop_panel._on_close()
+	main._exit_shop()
+	_check(main.in_shop.is_empty() and not main.player.limit_rect.has_area() and main.player.global_position.distance_to(Catalog.shop_door("mobilya")) < 1.0, "çarşı: dükkândan kapının önüne çıkıldı")
+	main._enter_shop("buyucu")
+	var robe: Array = main.mall.spots("buyucu").filter(func(x): return x[2] == "buyucu_dalga")
+	main.player.global_position = robe[0][0] + Vector3(0, 0.2, 0)
+	main._action_key = "-"
+	sa = main._context_actions()
+	sa[0][1].call()
+	var sp = main.style_panel
+	_check(sp.visible and sp.mode == "buyucu" and sp._selected == "buyucu_dalga" and sp.options() == ["yok", "buyucu_alev", "buyucu_dalga", "buyucu_yaprak", "buyucu_yildiz"], "çarşı: Büyücü Dükkânı'nda cüppeyi dene, yalnız cüppeler satılır")
+	sp._on_close()
+	main._exit_shop()
+	main._open_shop("giyim", "hair_style")
+	_check(sp.mode == "giyim" and sp.tab == "hair_style" and sp._tab_buttons["accessory"].visible, "çarşı: kuaför koltuğundan saç modeli sekmesi açılır")
+	sp._set_tab("kostum")
+	_check(not sp.options().has("buyucu_alev") and sp.options().has("astronot"), "çarşı: cüppeler Giyim ve Kuaför'de satılmaz")
+	sp._on_close()
 
 
 func _test_style_shop() -> void:

@@ -89,9 +89,7 @@ func _next() -> void:
 		_main.get_node("Arayuz").show()
 		_main.save_data["coins"] = 400
 		GameSave.buy_style(_main.save_data, "buyucu_yildiz")
-		_main._open_shop("giyim")
-		_main.style_panel._set_tab("kostum")
-		_main.style_panel._pick("buyucu_alev")
+		_main._open_shop("buyucu", "buyucu_alev")
 		_wait = 30
 		return
 	_cam.fov = s[4]

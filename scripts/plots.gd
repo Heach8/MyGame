@@ -1,14 +1,12 @@
 extends RefCounted
 ## Ana adadaki satılık arsalar: yerleri, yönleri ve konuma göre fiyatları.
 ## Her arsanın yerel ekseni: -z adanın ortasına bakar (evin kapısı o yöne), +z denize.
-## Fiyat konumdan hesaplanır: deniz manzarası, meydana yakınlık, mağazaya ya da lunaparka yakınlık.
+## Fiyat konumdan hesaplanır: deniz manzarası, meydana yakınlık, çarşıya ya da lunaparka giden köprüye yakınlık.
 
 const Islands = preload("res://scripts/islands.gd")
 const HouseTypes = preload("res://scripts/house_types.gd")
 const BASE_PRICE := 80
 
-## Fiyatı etkileyen yerler: iki mağaza ve lunaparka giden köprünün başı.
-const SHOP_SPOTS := [Vector2(-19, -3), Vector2(19, 3)]
 
 ## Evlerin içi adalardan çok uzakta (kuzeyde, sisin ardında), her arsa için ayrı oda.
 const ROOM_ORIGIN := Vector3(0, 0, -900)
@@ -104,9 +102,7 @@ static func price_info(pos: Vector2) -> Dictionary:
 	var coast := Islands.coast_distance(pos)
 	var sea := clampf((30.0 - coast) / 20.0, 0.0, 1.0)
 	var center := clampf(1.0 - pos.length() / 50.0, 0.0, 1.0)
-	var shop := INF
-	for a in SHOP_SPOTS:
-		shop = minf(shop, pos.distance_to(a))
+	var shop := pos.distance_to(Islands.bridges()[1]["a"])
 	var luna := pos.distance_to(bridge_head())
 	var fun := clampf(1.0 - minf(shop, luna) / 45.0, 0.0, 1.0)
 	var price := BASE_PRICE + sea * 230.0 + center * 100.0 + fun * 150.0
@@ -117,7 +113,7 @@ static func price_info(pos: Vector2) -> Dictionary:
 	if center > 0.5:
 		tags.append("Meydana yakın")
 	if fun > 0.2:
-		tags.append("Lunaparka yakın" if luna < shop else "Mağazaya yakın")
+		tags.append("Lunaparka yakın" if luna < shop else "Çarşıya yakın")
 	if tags.is_empty():
 		tags.append("Sakin köşe")
 	return {"fiyat": int(snappedf(price, 10.0)), "ozellik": tags}

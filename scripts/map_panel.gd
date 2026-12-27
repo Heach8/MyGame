@@ -68,7 +68,7 @@ func _ready() -> void:
 	_coins = cr.get_node("Sayi")
 	chip.add_child(cr)
 	top.add_child(chip)
-	var legend := UiKit.label("Beyaz arsalar satılık, yeşiller senin. Fiyat yere göre değişir: deniz kenarı, mağazalara ve lunaparka yakın arsalar daha pahalı.", 18, UiKit.INK.lerp(Color.WHITE, 0.3))
+	var legend := UiKit.label("Beyaz arsalar satılık, yeşiller senin. Fiyat yere göre değişir: deniz kenarı, çarşıya ve lunaparka yakın arsalar daha pahalı. Dükkânlar köprünün öbür yanındaki Çarşı Adası'nda.", 18, UiKit.INK.lerp(Color.WHITE, 0.3))
 	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(legend)
 	_title = UiKit.label("", 28)
@@ -85,11 +85,21 @@ func _ready() -> void:
 		hide()
 		go_to.emit(selected))
 	side.add_child(_go)
-	var luna := UiKit.button("Lunaparka git", Color("b48cff"), 24, 56)
+	var trips := HBoxContainer.new()
+	trips.add_theme_constant_override("separation", 10)
+	side.add_child(trips)
+	var luna := UiKit.button("Lunapark", Color("b48cff"), 24, 56)
+	luna.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	luna.pressed.connect(func():
 		hide()
 		go_to.emit("lunapark"))
-	side.add_child(luna)
+	trips.add_child(luna)
+	var carsi := UiKit.button("Çarşı", Color("ff7aa8"), 24, 56)
+	carsi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	carsi.pressed.connect(func():
+		hide()
+		go_to.emit("carsi"))
+	trips.add_child(carsi)
 	var close := UiKit.button("Kapat", UiKit.SOFT, 24, 56)
 	close.pressed.connect(func():
 		hide()
@@ -158,7 +168,9 @@ class MapView:
 	## Haritada görünen dünya parçası (x, z): iki ada ve çevresindeki deniz.
 	func _bounds() -> Rect2:
 		var lc := Islands.luna_center()
-		var r := Rect2(-92, -92, lc.x + 50.0 + 92.0, 184)
+		var ac := Islands.avm_center()
+		var top := ac.y - Islands.AVM_BASE - 10.0
+		var r := Rect2(-92, top, lc.x + 50.0 + 92.0, 92.0 - top)
 		return r
 
 	func _scale() -> float:
@@ -199,20 +211,25 @@ class MapView:
 	func _draw() -> void:
 		var s := _scale()
 		draw_rect(Rect2(Vector2.ZERO, size), Color("4cb3e0"))
-		for main in [true, false]:
-			draw_colored_polygon(_poly(Islands.outline(main, Islands.BEACH)), Color("f3dca4"))
-			draw_colored_polygon(_poly(Islands.outline(main)), Color("8fd48a") if main else Color("a6dc8c"))
-		# köprü
-		var b0 := _to_screen(Vector3(Islands.bridge_start(), 0, -Islands.BRIDGE_HALF))
-		var b1 := _to_screen(Vector3(Islands.bridge_end(), 0, Islands.BRIDGE_HALF))
-		draw_rect(Rect2(b0, b1 - b0), Color("c98b52"))
+		for k in ["ana", "luna", "avm"]:
+			draw_colored_polygon(_poly(Islands.outline(k, Islands.BEACH)), Color("f3dca4"))
+			draw_colored_polygon(_poly(Islands.outline(k)), {"ana": Color("8fd48a"), "luna": Color("a6dc8c"), "avm": Color("9ed98a")}[k])
+		# köprüler
+		for br in Islands.bridges():
+			var a2: Vector2 = br["a"]
+			var b2: Vector2 = br["b"]
+			draw_line(_to_screen(Vector3(a2.x, 0, a2.y)), _to_screen(Vector3(b2.x, 0, b2.y)), Color("c98b52"), Islands.BRIDGE_HALF * 2.0 * s)
+		var ac := Islands.avm_center()
+		draw_circle(_to_screen(Vector3(ac.x, 0, ac.y)), 28.0 * s, Color("e8e2d4"))
+		draw_circle(_to_screen(Vector3(ac.x, 0, ac.y)), 4.2 * s, Color("6fcff0"))
 		draw_circle(_to_screen(Vector3.ZERO), 6.0 * s, Color("e8e2d4"))
 		var font := ThemeDB.fallback_font
 		var data: Dictionary = owner_panel.data
 		for id in Catalog.SHOPS:
-			var sp := _to_screen(Vector3(Catalog.SHOPS[id]["x"], 0, Catalog.SHOPS[id]["z"]))
-			draw_rect(Rect2(sp - Vector2(3, 3) * s, Vector2(6, 6) * s), Color(Catalog.SHOPS[id]["tente"]))
-			_text(font, sp + Vector2(0, 3 * s + 16), "Mağaza", 15)
+			var sp := _to_screen(Catalog.shop_pos(id))
+			draw_rect(Rect2(sp - Vector2(4, 4) * s, Vector2(8, 8) * s), Color(Catalog.SHOPS[id]["tente"]))
+			_text(font, sp + Vector2(0, 4 * s + 14), str(Catalog.SHOPS[id]["ad"]).get_slice(" ", 0), 14)
+		_text(font, _to_screen(Vector3(ac.x, 0, ac.y - Islands.AVM_BASE - 3.0)), "ÇARŞI", 22)
 		var lc := Islands.luna_center()
 		_text(font, _to_screen(Vector3(lc.x, 0, lc.y - Islands.LUNA_BASE - 2.0)), "LUNAPARK", 22)
 		for m in owner_panel.luna_marks:
